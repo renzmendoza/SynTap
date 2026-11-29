@@ -729,6 +729,12 @@ function CardsPage() {
   const [sort, setSort] = useState('updated_at')
   const [toast, setToast] = useState('')
   const [viewCounts, setViewCounts] = useState({})
+  const [inventoryDialogOpen, setInventoryDialogOpen] = useState(false)
+  const [inventorySlug, setInventorySlug] = useState('')
+  const [inventoryIdentifier, setInventoryIdentifier] = useState('')
+  const [inventoryBusy, setInventoryBusy] = useState(false)
+  const [inventoryError, setInventoryError] = useState('')
+  const [activationResult, setActivationResult] = useState(null)
   useEffect(() => {
     requireSupabase().rpc('admin_analytics', { days_back: 36500 }).then(({ data, error: countError }) => {
       if (countError) console.error('Could not load profile view counts:', countError.message)
@@ -739,27 +745,39 @@ function CardsPage() {
     })
   }, [])
   async function createSelfServiceCard() {
-    const slug = window.prompt('Permanent card slug (for example: rina-santos)')
-    if (!slug?.trim()) return
-    const identifier = window.prompt('Physical card identifier (for example: ST-2026-0001)', `ST-${crypto.randomUUID().slice(0, 8).toUpperCase()}`)
-    if (!identifier?.trim()) return
-    const code = Array.from(crypto.getRandomValues(new Uint8Array(8)))
+    if (!inventorySlug.trim() || !inventoryIdentifier.trim()) {
+      setInventoryError('Enter both a permanent URL slug and physical card identifier.')
+      return
+    }
+    setInventoryBusy(true)
+    setInventoryError('')
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(12)))
       .map((byte) => byte.toString(16).padStart(2, '0'))
       .join('')
-      .slice(0, 12)
       .toUpperCase()
     try {
-      const { error: createError } = await requireSupabase().rpc('create_self_service_card', {
-        profile_slug: slug.trim(),
-        identifier: identifier.trim(),
+      const { data, error: createError } = await requireSupabase().rpc('create_self_service_card', {
+        profile_slug: inventorySlug.trim(),
+        identifier: inventoryIdentifier.trim(),
         activation_code: code,
       })
       if (createError) throw createError
-      window.prompt('Share this one-time activation code separately with the customer:', code)
+      const created = data?.[0]
+      if (!created?.public_url) throw new Error('The card was created, but its permanent URL was not returned.')
+      setActivationResult({
+        slug: created.public_url,
+        identifier: inventoryIdentifier.trim(),
+        code,
+      })
+      setInventorySlug('')
+      setInventoryIdentifier('')
+      setInventoryDialogOpen(false)
       setToast('Unclaimed self-service card created.')
       refresh()
     } catch (createError) {
-      window.alert(createError.message)
+      setInventoryError(createError.message || 'Could not create an unclaimed card.')
+    } finally {
+      setInventoryBusy(false)
     }
   }
   async function setInventoryStatus(card, nextStatus) {
@@ -841,12 +859,47 @@ function CardsPage() {
       setToast('Public URL copied.')
     } catch (copyError) { window.alert(copyError.message) }
   }
-  return <><PageTitle title="Digital cards" subtitle="Create and manage every profile and physical card in your workspace." action={<><button className="button button-outline" type="button" onClick={createSelfServiceCard}><Icon name="nfc" size={18} /> Create inventory card</button><Link className="button button-yellow" to="/admin/cards/new"><Icon name="plus" size={18} /> Create a card</Link></>} />
+  return <><PageTitle title="Digital cards" subtitle="Create and manage every profile and physical card in your workspace." action={<><button className="button button-outline" type="button" onClick={() => { setInventoryError(''); setInventoryDialogOpen(true) }}><Icon name="nfc" size={18} /> Create unclaimed card</button><Link className="button button-yellow" to="/admin/cards/new"><Icon name="plus" size={18} /> Create admin-managed card</Link></>} />
     {error && <div className="form-error">{error}</div>}
     <section className="panel cards-panel"><div className="filters-row"><label className="search-field"><Icon name="search" size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, company, or slug…" /></label><div className="filter-controls"><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by status"><option value="all">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option></select><select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort cards"><option value="updated_at">Recently updated</option><option value="created_at">Date created</option><option value="full_name">Name</option></select></div></div>
       {loading ? <div className="empty-small"><span className="spinner" />Loading cards…</div> : filtered.length ? <div className="table-wrap"><table className="cards-table"><thead><tr><th>PROFILE</th><th>PUBLIC URL</th><th>PROFILE</th><th>INVENTORY</th><th>VIEWS</th><th>UPDATED</th><th>ACTIONS</th></tr></thead><tbody>{filtered.map((card) => <tr key={card.id}><td><div className="table-person">{card.profile_image ? <MediaImage path={card.profile_image} alt="" /> : <span className="table-initial">{card.full_name?.slice(0, 1) || '?'}</span>}<span><strong>{card.full_name}</strong><small>{card.job_title || card.company || 'Digital profile'}</small></span></div></td><td><span className="slug-cell">/card/{card.slug}</span></td><td><StatusBadge status={card.status} /></td><td><span className="status-badge status-draft">{card.management_type === 'self-service' ? card.inventory_status?.replace('_', ' ') : 'Admin-managed'}</span></td><td>{viewCounts[card.id] || 0}</td><td>{formatDate(card.updated_at)}</td><td><div className="row-actions"><Link className="icon-link" title="Edit card" to={`/admin/cards/${card.id}/edit`}><Icon name="settings" size={17} /></Link>{card.status === 'published' && <Link className="icon-link" title="Preview public card" target="_blank" rel="noreferrer" to={`/card/${card.slug}`}><Icon name="external" size={16} /></Link>}<button className="icon-link" title="Copy public URL" onClick={() => copyUrl(card.slug)}><Icon name="copy" size={16} /></button><button className="text-action" onClick={() => updateStatus(card, card.status === 'published' ? 'draft' : 'published')}>{card.status === 'published' ? 'Unpublish' : 'Publish'}</button>{card.management_type === 'self-service' && <button className="text-action" onClick={() => setInventoryStatus(card, card.inventory_status === 'suspended' ? 'active' : 'suspended')}>{card.inventory_status === 'suspended' ? 'Activate' : 'Suspend'}</button>}<button className="text-action danger-action" onClick={() => remove(card)}>Delete</button><button className="text-action" onClick={() => duplicate(card)}>Duplicate</button></div></td></tr>)}</tbody></table></div> : <EmptyState icon="cards" title={query || status !== 'all' ? 'No matching cards' : 'No cards yet'} body={query || status !== 'all' ? 'Try a different search or filter.' : 'Create your first digital profile to get started.'} action={!query && status === 'all' && <Link className="button button-yellow" to="/admin/cards/new">Create a card <Icon name="arrow" size={16} /></Link>} />}
       <Toast message={toast} onClose={() => setToast('')} />
     </section>
+    {inventoryDialogOpen && <div className="crop-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setInventoryDialogOpen(false) }}>
+      <section className="crop-dialog" role="dialog" aria-modal="true" aria-labelledby="inventory-create-title">
+        <header><div><h2 id="inventory-create-title">Create an unclaimed card</h2><p>This creates a self-service card ready for customer activation.</p></div><button type="button" className="icon-link" onClick={() => setInventoryDialogOpen(false)} aria-label="Close dialog"><Icon name="close" size={18} /></button></header>
+        <div className="field-grid" style={{ padding: 20 }}>
+          <label className="field-full">Permanent URL slug<input value={inventorySlug} onChange={(event) => setInventorySlug(event.target.value)} placeholder="e.g. rina-santos-test" autoFocus /></label>
+          <label className="field-full">Physical card identifier<input value={inventoryIdentifier} onChange={(event) => setInventoryIdentifier(event.target.value)} placeholder="e.g. ST-2026-TEST-001" /></label>
+          <p className="form-hint field-full">This card will be marked Unclaimed. The activation code will be shown after creation—copy it before closing.</p>
+        </div>
+        {inventoryError && <p className="form-error" role="alert">{inventoryError}</p>}
+        <footer><button type="button" className="button button-outline" disabled={inventoryBusy} onClick={() => setInventoryDialogOpen(false)}>Cancel</button><button type="button" className="button button-yellow" disabled={inventoryBusy} onClick={createSelfServiceCard}>{inventoryBusy ? 'Creating…' : 'Create unclaimed card'}</button></footer>
+      </section>
+    </div>}
+    {activationResult && <div className="crop-dialog-backdrop" role="presentation"><section className="crop-dialog" role="dialog" aria-modal="true" aria-labelledby="activation-code-title">
+      <header><div><h2 id="activation-code-title">Unclaimed card created</h2><p>Copy the code now. It is stored as a hash and cannot be viewed again after this dialog closes.</p></div></header>
+      <div className="field-grid" style={{ padding: 20 }}>
+        <label className="field-full">Card identifier<input value={activationResult.identifier} readOnly /></label>
+        <label className="field-full">Permanent public URL<input value={`${window.location.origin}/card/${activationResult.slug}`} readOnly /></label>
+        <label className="field-full">One-time activation code<input value={activationResult.code} readOnly /></label>
+        <p className="form-hint field-full">Give the activation code to the card recipient separately from the public URL.</p>
+        {inventoryError && <p className="form-error field-full" role="alert">{inventoryError}</p>}
+      </div>
+      <footer><button type="button" className="button button-outline" onClick={async () => {
+        try {
+          await copyText(`${window.location.origin}/card/${activationResult.slug}`)
+          setToast('Permanent card URL copied.')
+        } catch (copyError) { setInventoryError(copyError.message) }
+      }}>Copy URL</button><button type="button" className="button button-yellow" onClick={async () => {
+        try {
+          await copyText(activationResult.code)
+          setToast('Activation code copied. Store it securely before closing this dialog.')
+        } catch (copyError) { setInventoryError(copyError.message) }
+      }}>Copy activation code</button><button type="button" className="button button-dark" onClick={() => {
+        if (window.confirm('Have you saved the activation code? It cannot be retrieved after closing.')) setActivationResult(null)
+      }}>Done</button></footer>
+    </section></div>}
   </>
 }
 

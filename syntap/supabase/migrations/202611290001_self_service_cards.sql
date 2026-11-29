@@ -167,10 +167,10 @@ as $$
 declare
   target_card public.digital_cards%rowtype;
   target_code public.card_activation_codes%rowtype;
-  current_user uuid;
+  owner_user_id uuid;
 begin
-  current_user := (select auth.uid());
-  if current_user is null then
+  owner_user_id := (select auth.uid());
+  if owner_user_id is null then
     raise exception 'Authentication required' using errcode = '42501';
   end if;
 
@@ -207,11 +207,11 @@ begin
   end if;
 
   update public.card_activation_codes
-  set used = true, used_at = now(), used_by = current_user
+  set used = true, used_at = now(), used_by = owner_user_id
   where id = target_code.id;
 
   update public.digital_cards
-  set owner_account_id = current_user,
+  set owner_account_id = owner_user_id,
       inventory_status = 'active',
       claimed_at = now()
   where id = target_card.id;
@@ -219,7 +219,7 @@ begin
   insert into public.card_ownership_events (
     card_id, action, to_owner, performed_by, notes
   )
-  values (target_card.id, 'claimed', current_user, current_user, 'Activated by account owner');
+  values (target_card.id, 'claimed', owner_user_id, owner_user_id, 'Activated by account owner');
 
   return query select target_card.id, target_card.slug;
 end;

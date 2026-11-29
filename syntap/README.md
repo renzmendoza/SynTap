@@ -30,6 +30,8 @@ Card editors support Light, Dark, and Liquid Glass appearances, Standard or Larg
 ## Security and data behavior
 
 - Admin pages require both a Supabase session and membership in `public.admin_users`. Database row-level security enforces administrator access to management, analytics, and NFC data.
+- To create a customer-claimable card, open **Card inventory** and choose **Create unclaimed card**. Do not use **Create admin-managed card** for this workflow. The new card starts as `self-service` / `unclaimed`; copy its one-time activation code from the result dialog and share it separately from the permanent public URL. The code cannot be retrieved after closing the dialog.
+- Customer activation requires Email sign-ups to be enabled in Supabase Auth. If email confirmation is on, customers must verify their address before signing in to finish activation.
 - Anonymous users can read only published digital cards. Profile media is stored in a private bucket and is signed only when an administrator or a published card is authorized to view it.
 - The profile view RPC records only the card, timestamp, and explicit `direct`, `qr`, or `nfc` attribution; it does not store visitor IP addresses or identities.
 - QR codes use each published card's actual deployment origin and URL. NFC tags are programmed separately with a compatible device; the site does not claim to write to hardware.
