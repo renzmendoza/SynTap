@@ -329,7 +329,7 @@ function HomePage() {
         <nav className="nav-links" aria-label="Main navigation">
           <a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#contact">Contact</a>
         </nav>
-        <Link className="button button-dark nav-login" to="/admin/login">Admin login <Icon name="arrow" size={16} /></Link>
+        <><Link className="button button-plain" to="/account/login">Customer login</Link><Link className="button button-dark nav-login" to="/admin/login">Admin login <Icon name="arrow" size={16} /></Link></>
       </header>
       <main>
         <section className="hero-section">
@@ -425,6 +425,186 @@ function LoginPage() {
     </div></main></div>
 }
 
+function CustomerLoginPage() {
+  const { session, isAdmin } = useAuth()
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (session) navigate(isAdmin ? '/admin/dashboard' : '/account', { replace: true })
+  }, [session, isAdmin, navigate])
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setError('')
+    setBusy(true)
+    try {
+      setRememberSession(true)
+      const { error: loginError } = await requireSupabase().auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      })
+      if (loginError) throw loginError
+      navigate('/account', { replace: true })
+    } catch (loginError) {
+      setError(loginError.message || 'Unable to sign in.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <div className="auth-page"><div className="auth-side"><Link to="/" className="auth-back"><Icon name="leftArrow" size={14} /> Back to SynTap</Link><div className="auth-brand"><Brand /><p className="auth-quote">Manage your card.<br />Keep every connection close.</p></div></div><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CUSTOMER ACCOUNT</span><h1>Welcome back.</h1><p className="auth-subtitle">Sign in to manage your SynTap cards.</p>{error && <div className="form-error" role="alert">{error}</div>}<form className="auth-form" onSubmit={handleSubmit}><label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label><button className="button button-yellow auth-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <Icon name="arrow" size={17} /></button></form></div></main></div>
+}
+
+function CardActivationPage() {
+  const { slug } = useParams()
+  const navigate = useNavigate()
+  const { session } = useAuth()
+  const [card, setCard] = useState(null)
+  const [mode, setMode] = useState('signup')
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [activationCode, setActivationCode] = useState('')
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    requireSupabase().rpc('activation_card_preview', { profile_slug: slug }).then(({ data, error: previewError }) => {
+      if (!active) return
+      if (previewError) setError(previewError.message)
+      else if (!data?.length) setError('This card could not be found.')
+      else setCard(data[0])
+    })
+    return () => { active = false }
+  }, [navigate, slug])
+
+  useEffect(() => {
+    if (session && card?.inventory_status === 'active' && card.owner_account_id) navigate('/account', { replace: true })
+  }, [session, card, navigate])
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+    setBusy(true)
+    try {
+      if (!activationCode.trim()) throw new Error('Enter the activation code printed with your card.')
+      const client = requireSupabase()
+      setRememberSession(true)
+      let authSession = session
+
+      if (!authSession) {
+        if (mode === 'signup') {
+          if (!fullName.trim()) throw new Error('Enter your full name.')
+          if (password.length < 8) throw new Error('Use a password with at least 8 characters.')
+          if (password !== confirmPassword) throw new Error('Passwords do not match.')
+          const { data, error: signUpError } = await client.auth.signUp({
+            email: email.trim(),
+            password,
+            options: {
+              data: { full_name: fullName.trim() },
+              emailRedirectTo: `${window.location.origin}/activate/${slug}`,
+            },
+          })
+          if (signUpError) throw signUpError
+          if (!data.session) {
+            setSuccess('Account created. Check your email to verify your address, then return here to finish activation.')
+            return
+          }
+        } else {
+          const { data, error: signInError } = await client.auth.signInWithPassword({
+            email: email.trim(),
+            password,
+          })
+          if (signInError) throw signInError
+          authSession = data.session
+        }
+      }
+
+      const { error: claimError } = await client.rpc('claim_self_service_card', {
+        profile_slug: slug,
+        activation_code: activationCode.trim(),
+      })
+      if (claimError) throw claimError
+      setSuccess('Your SynTap card has been successfully activated! You can now personalize your digital business card.')
+      window.setTimeout(() => navigate('/account', { replace: true }), 700)
+    } catch (activationError) {
+      const message = activationError?.message || 'Activation could not be completed.'
+      setError(/invalid|expired|used|cannot be claimed/i.test(message)
+        ? 'The activation code is invalid, expired, or already used.'
+        : message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!card) return <div className="auth-page"><main className="auth-main">{error ? <div className="auth-form-wrap"><div className="form-error" role="alert">{error}</div><Link className="button button-outline" to="/">Return home</Link></div> : <div className="full-loader"><span className="spinner" />Checking this card…</div>}</main></div>
+  if (!['unclaimed', 'pending_activation'].includes(card.inventory_status)) {
+    return <div className="auth-page"><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CARD STATUS</span><h1>This card is already activated.</h1><Link className="button button-yellow" to={`/card/${slug}`}>View digital card</Link></div></main></div>
+  }
+
+  return <div className="auth-page">
+    <div className="auth-side"><Link to="/" className="auth-back"><Icon name="leftArrow" size={14} /> Back to SynTap</Link><div className="auth-brand"><Brand /><div className="auth-art"><div className="auth-art-card"><span className="auth-art-logo">S<span>•</span></span><div className="auth-art-lines"><i /><i /><i /></div><div className="auth-art-circle" /></div></div><p className="auth-quote">Your card is ready.<br />Make it yours.</p><span className="auth-side-caption">SELF-SERVICE ACTIVATION</span></div></div>
+    <main className="auth-main"><div className="auth-form-wrap">
+      <span className="section-kicker">ACTIVATE YOUR CARD</span><h1>Welcome to SynTap.</h1><p className="auth-subtitle">Your SynTap card is ready! Create your account to activate and personalize your digital business card.</p>
+      <div className="publish-card"><strong>Card {card.card_identifier || card.slug}</strong><p>Permanent link: /card/{slug}</p></div>
+      <div className="filter-controls" style={{ margin: '16px 0' }}><button type="button" className={`button ${mode === 'signup' ? 'button-dark' : 'button-outline'}`} onClick={() => setMode('signup')}>New account</button><button type="button" className={`button ${mode === 'login' ? 'button-dark' : 'button-outline'}`} onClick={() => setMode('login')}>I already have an account</button></div>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      {success && <div className="form-success" role="status">{success}</div>}
+      <form onSubmit={handleSubmit} className="auth-form">
+        {mode === 'signup' && <label>Full name<input value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" required /></label>}
+        <label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /></label>
+        <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required /></label>
+        {mode === 'signup' && <label>Confirm password<input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" required /></label>}
+        <label>Card activation code<input value={activationCode} onChange={(event) => setActivationCode(event.target.value)} autoComplete="one-time-code" required /></label>
+        <button className="button button-yellow auth-submit" type="submit" disabled={busy}>{busy ? 'Activating…' : 'Activate My Card'} <Icon name="arrow" size={17} /></button>
+      </form>
+    </div></main>
+  </div>
+}
+
+function CustomerProtectedRoute({ children }) {
+  const { session, loading } = useAuth()
+  if (loading) return <div className="full-loader"><span className="spinner" />Checking your account…</div>
+  if (!session) return <Navigate to="/activate" replace />
+  return children
+}
+
+function CustomerDashboardPage() {
+  const { session } = useAuth()
+  const [cards, setCards] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!session) return
+    requireSupabase().from('digital_cards')
+      .select('*')
+      .eq('owner_account_id', session.user.id)
+      .order('claimed_at', { ascending: false })
+      .then(({ data, error: fetchError }) => {
+        if (fetchError) setError(fetchError.message)
+        else setCards(data || [])
+        setLoading(false)
+      })
+  }, [session])
+
+  async function signOut() {
+    await requireSupabase().auth.signOut()
+  }
+
+  return <div className="admin-shell"><aside className="admin-sidebar"><div className="sidebar-brand"><Brand /></div><span className="sidebar-caption">MY ACCOUNT</span><nav className="sidebar-nav"><NavLink to="/account" end className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}><Icon name="cards" /><span>My cards</span></NavLink><NavLink to="/account/settings" className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}><Icon name="settings" /><span>Account settings</span></NavLink></nav><div className="sidebar-bottom"><button className="sidebar-logout" onClick={signOut}><Icon name="logout" /> Sign out</button></div></aside><div className="admin-main"><header className="admin-topbar"><div className="breadcrumb"><strong>Customer account</strong></div><div className="topbar-right"><div className="topbar-avatar">{session?.user?.email?.slice(0, 1).toUpperCase()}</div></div></header><main className="admin-content"><PageTitle title="My digital cards" subtitle="Manage, preview, and publish the cards you own." />
+    {error && <div className="form-error">{error}</div>}
+    {loading ? <div className="empty-small"><span className="spinner" />Loading your cards…</div> : cards.length ? <div className="dashboard-grid">{cards.map((card) => <section className="panel" key={card.id} style={{ padding: 18 }}><span className="status-badge status-published">{card.inventory_status}</span><h2 style={{ fontFamily: 'Manrope', marginTop: 14 }}>{card.full_name === 'Unnamed card' ? 'Your new digital card' : card.full_name}</h2><p className="form-hint">/card/{card.slug}</p><div className="row-actions" style={{ marginTop: 16 }}><Link className="button button-yellow" to={`/account/cards/${card.id}/edit`}>Edit card</Link><Link className="button button-outline" target="_blank" to={`/card/${card.slug}`}>Preview</Link><button className="button button-outline" onClick={async () => { await copyText(`${window.location.origin}/card/${card.slug}`) }}>Copy URL</button></div></section>)}</div> : <EmptyState icon="cards" title="No cards claimed yet" body="Scan or enter the activation link for a card you received." />}</main></div></div>
+}
+
 function ProtectedRoute({ children }) {
   const { session, isAdmin, loading } = useAuth()
   if (loading) return <div className="full-loader"><span className="spinner" />Checking administrator access…</div>
@@ -434,7 +614,7 @@ function ProtectedRoute({ children }) {
 
 const ADMIN_NAV = [
   { to: '/admin/dashboard', label: 'Overview', icon: 'grid' },
-  { to: '/admin/cards', label: 'Digital cards', icon: 'cards' },
+  { to: '/admin/cards', label: 'Card inventory', icon: 'cards' },
   { to: '/admin/cards/new', label: 'Create new card', icon: 'plus' },
   { to: '/admin/qr-codes', label: 'QR codes', icon: 'qr' },
   { to: '/admin/analytics', label: 'Analytics', icon: 'chart' },
@@ -558,6 +738,41 @@ function CardsPage() {
       }, {}))
     })
   }, [])
+  async function createSelfServiceCard() {
+    const slug = window.prompt('Permanent card slug (for example: rina-santos)')
+    if (!slug?.trim()) return
+    const identifier = window.prompt('Physical card identifier (for example: ST-2026-0001)', `ST-${crypto.randomUUID().slice(0, 8).toUpperCase()}`)
+    if (!identifier?.trim()) return
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(8)))
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('')
+      .slice(0, 12)
+      .toUpperCase()
+    try {
+      const { error: createError } = await requireSupabase().rpc('create_self_service_card', {
+        profile_slug: slug.trim(),
+        identifier: identifier.trim(),
+        activation_code: code,
+      })
+      if (createError) throw createError
+      window.prompt('Share this one-time activation code separately with the customer:', code)
+      setToast('Unclaimed self-service card created.')
+      refresh()
+    } catch (createError) {
+      window.alert(createError.message)
+    }
+  }
+  async function setInventoryStatus(card, nextStatus) {
+    const { error: statusError } = await requireSupabase().rpc('admin_set_card_inventory_status', {
+      target_card_id: card.id,
+      next_status: nextStatus,
+    })
+    if (statusError) window.alert(statusError.message)
+    else {
+      setToast(`Card marked ${nextStatus}.`)
+      refresh()
+    }
+  }
   const filtered = cards.filter((card) => {
     const text = `${card.full_name} ${card.company} ${card.slug}`.toLowerCase()
     return text.includes(query.toLowerCase()) && (status === 'all' || card.status === status)
@@ -626,10 +841,10 @@ function CardsPage() {
       setToast('Public URL copied.')
     } catch (copyError) { window.alert(copyError.message) }
   }
-  return <><PageTitle title="Digital cards" subtitle="Create and manage every profile in your workspace." action={<Link className="button button-yellow" to="/admin/cards/new"><Icon name="plus" size={18} /> Create a card</Link>} />
+  return <><PageTitle title="Digital cards" subtitle="Create and manage every profile and physical card in your workspace." action={<><button className="button button-outline" type="button" onClick={createSelfServiceCard}><Icon name="nfc" size={18} /> Create inventory card</button><Link className="button button-yellow" to="/admin/cards/new"><Icon name="plus" size={18} /> Create a card</Link></>} />
     {error && <div className="form-error">{error}</div>}
     <section className="panel cards-panel"><div className="filters-row"><label className="search-field"><Icon name="search" size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, company, or slug…" /></label><div className="filter-controls"><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by status"><option value="all">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option></select><select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort cards"><option value="updated_at">Recently updated</option><option value="created_at">Date created</option><option value="full_name">Name</option></select></div></div>
-      {loading ? <div className="empty-small"><span className="spinner" />Loading cards…</div> : filtered.length ? <div className="table-wrap"><table className="cards-table"><thead><tr><th>PROFILE</th><th>PUBLIC URL</th><th>STATUS</th><th>VIEWS</th><th>UPDATED</th><th>ACTIONS</th></tr></thead><tbody>{filtered.map((card) => <tr key={card.id}><td><div className="table-person">{card.profile_image ? <MediaImage path={card.profile_image} alt="" /> : <span className="table-initial">{card.full_name?.slice(0, 1) || '?'}</span>}<span><strong>{card.full_name}</strong><small>{card.job_title || card.company || 'Digital profile'}</small></span></div></td><td><span className="slug-cell">/card/{card.slug}</span></td><td><StatusBadge status={card.status} /></td><td>{viewCounts[card.id] || 0}</td><td>{formatDate(card.updated_at)}</td><td><div className="row-actions"><Link className="icon-link" title="Edit card" to={`/admin/cards/${card.id}/edit`}><Icon name="settings" size={17} /></Link>{card.status === 'published' && <Link className="icon-link" title="Preview public card" target="_blank" rel="noreferrer" to={`/card/${card.slug}`}><Icon name="external" size={16} /></Link>}<button className="icon-link" title="Copy public URL" onClick={() => copyUrl(card.slug)}><Icon name="copy" size={16} /></button><button className="text-action" onClick={() => updateStatus(card, card.status === 'published' ? 'draft' : 'published')}>{card.status === 'published' ? 'Unpublish' : 'Publish'}</button><button className="text-action danger-action" onClick={() => remove(card)}>Delete</button><button className="text-action" onClick={() => duplicate(card)}>Duplicate</button></div></td></tr>)}</tbody></table></div> : <EmptyState icon="cards" title={query || status !== 'all' ? 'No matching cards' : 'No cards yet'} body={query || status !== 'all' ? 'Try a different search or filter.' : 'Create your first digital profile to get started.'} action={!query && status === 'all' && <Link className="button button-yellow" to="/admin/cards/new">Create a card <Icon name="arrow" size={16} /></Link>} />}
+      {loading ? <div className="empty-small"><span className="spinner" />Loading cards…</div> : filtered.length ? <div className="table-wrap"><table className="cards-table"><thead><tr><th>PROFILE</th><th>PUBLIC URL</th><th>PROFILE</th><th>INVENTORY</th><th>VIEWS</th><th>UPDATED</th><th>ACTIONS</th></tr></thead><tbody>{filtered.map((card) => <tr key={card.id}><td><div className="table-person">{card.profile_image ? <MediaImage path={card.profile_image} alt="" /> : <span className="table-initial">{card.full_name?.slice(0, 1) || '?'}</span>}<span><strong>{card.full_name}</strong><small>{card.job_title || card.company || 'Digital profile'}</small></span></div></td><td><span className="slug-cell">/card/{card.slug}</span></td><td><StatusBadge status={card.status} /></td><td><span className="status-badge status-draft">{card.management_type === 'self-service' ? card.inventory_status?.replace('_', ' ') : 'Admin-managed'}</span></td><td>{viewCounts[card.id] || 0}</td><td>{formatDate(card.updated_at)}</td><td><div className="row-actions"><Link className="icon-link" title="Edit card" to={`/admin/cards/${card.id}/edit`}><Icon name="settings" size={17} /></Link>{card.status === 'published' && <Link className="icon-link" title="Preview public card" target="_blank" rel="noreferrer" to={`/card/${card.slug}`}><Icon name="external" size={16} /></Link>}<button className="icon-link" title="Copy public URL" onClick={() => copyUrl(card.slug)}><Icon name="copy" size={16} /></button><button className="text-action" onClick={() => updateStatus(card, card.status === 'published' ? 'draft' : 'published')}>{card.status === 'published' ? 'Unpublish' : 'Publish'}</button>{card.management_type === 'self-service' && <button className="text-action" onClick={() => setInventoryStatus(card, card.inventory_status === 'suspended' ? 'active' : 'suspended')}>{card.inventory_status === 'suspended' ? 'Activate' : 'Suspend'}</button>}<button className="text-action danger-action" onClick={() => remove(card)}>Delete</button><button className="text-action" onClick={() => duplicate(card)}>Duplicate</button></div></td></tr>)}</tbody></table></div> : <EmptyState icon="cards" title={query || status !== 'all' ? 'No matching cards' : 'No cards yet'} body={query || status !== 'all' ? 'Try a different search or filter.' : 'Create your first digital profile to get started.'} action={!query && status === 'all' && <Link className="button button-yellow" to="/admin/cards/new">Create a card <Icon name="arrow" size={16} /></Link>} />}
       <Toast message={toast} onClose={() => setToast('')} />
     </section>
   </>
@@ -644,7 +859,7 @@ function shortProfileSlug(value) {
   return fieldSlug(words.length > 1 ? `${words[0]} ${words[words.length - 1]}` : value)
 }
 
-function CardEditorPage({ editing = false }) {
+function CardEditorPage({ editing = false, customerMode = false }) {
   const { id } = useParams()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -1025,6 +1240,12 @@ function CardEditorPage({ editing = false }) {
       }
       if (!editing) {
         navigate(`/admin/cards/${data.id}/edit`, { replace: true })
+      } else if (customerMode) {
+        setSuccess(publish
+          ? 'Your profile is published.'
+          : payload.status === 'published'
+            ? 'Your published profile has been updated.'
+            : 'Your draft has been saved.')
       } else {
         setSuccess(publish
           ? 'Your profile is published.'
@@ -1260,6 +1481,7 @@ function socialBrand(platform) {
 
 function PublicCardPage() {
   const { slug } = useParams()
+  const navigate = useNavigate()
   const [card, setCard] = useState(null)
   const [mediaUrls, setMediaUrls] = useState({})
   const [loadedCoverPath, setLoadedCoverPath] = useState('')
@@ -1288,6 +1510,7 @@ function PublicCardPage() {
           .select('full_name, job_title, company, bio, profile_image, company_logo, cover_image, phone, email, whatsapp, website, address, map_url, booking_url, theme_settings, section_settings, social_links, showcase_images')
           .eq('slug', slug)
           .eq('status', 'published')
+          .eq('inventory_status', 'active')
           .maybeSingle()
         let { data, error: fetchError } = await cardQuery()
         if (fetchError && /showcase_images/i.test(fetchError.message) && ['PGRST204', '42703'].includes(fetchError.code)) {
@@ -1296,6 +1519,7 @@ function PublicCardPage() {
             .select('full_name, job_title, company, bio, profile_image, company_logo, cover_image, phone, email, whatsapp, website, address, map_url, booking_url, theme_settings, section_settings, social_links')
             .eq('slug', slug)
             .eq('status', 'published')
+            .eq('inventory_status', 'active')
             .maybeSingle()
           data = fallback.data
           fetchError = fallback.error
@@ -1309,6 +1533,12 @@ function PublicCardPage() {
         if (!data) {
           hasLoadedCard = false
           setCard(null)
+          const { data: previewRows } = await client.rpc('activation_card_preview', { profile_slug: slug })
+          if (previewRows?.[0]?.management_type === 'self-service'
+            && ['unclaimed', 'pending_activation'].includes(previewRows[0].inventory_status)) {
+            navigate(`/activate/${slug}`, { replace: true })
+            return
+          }
           setError('This digital card could not be found.')
           return
         }
@@ -1386,7 +1616,7 @@ function PublicCardPage() {
       document.removeEventListener('visibilitychange', refreshWhenVisible)
       requireSupabase().removeChannel(channel)
     }
-  }, [slug])
+  }, [navigate, slug])
   useEffect(() => {
     if (card) document.title = `${card.full_name}${card.company ? ` · ${card.company}` : ''}`
   }, [card])
@@ -1657,7 +1887,11 @@ function RoutedApp() {
   return <Routes>
     <Route path="/" element={<HomePage />} />
     <Route path="/admin/login" element={<LoginPage />} />
+    <Route path="/account/login" element={<CustomerLoginPage />} />
+    <Route path="/activate/:slug" element={<CardActivationPage />} />
     <Route path="/card/:slug" element={<PublicCardPage />} />
+    <Route path="/account" element={<CustomerProtectedRoute><CustomerDashboardPage /></CustomerProtectedRoute>} />
+    <Route path="/account/cards/:id/edit" element={<CustomerProtectedRoute><AdminLayout><CardEditorPage editing customerMode /></AdminLayout></CustomerProtectedRoute>} />
     <Route path="/privacy" element={<LegalPage />} /><Route path="/terms" element={<LegalPage terms />} />
     <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
     <Route path="/admin/dashboard" element={<ProtectedRoute><AdminLayout><DashboardPage /></AdminLayout></ProtectedRoute>} />

@@ -8,8 +8,8 @@ Card editors support Light, Dark, and Liquid Glass appearances, Standard or Larg
 
 1. Create a Supabase project.
 2. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from **Project Settings → API**. The anon/publishable key is intended for browser use; never put a service-role key in this project.
-3. Run the migrations in order in the Supabase SQL Editor: `supabase/migrations/202610250001_initial_schema.sql`, then `supabase/migrations/202610270001_add_showcase_images.sql`.
-4. In Supabase **Authentication → Providers**, disable public sign-ups. In **Authentication → Users**, create the first administrator with a strong password.
+3. Run the migrations in order in the Supabase SQL Editor: `supabase/migrations/202610250001_initial_schema.sql`, `supabase/migrations/202610270001_add_showcase_images.sql`, then `supabase/migrations/202611290001_self_service_cards.sql`.
+4. In Supabase **Authentication → Providers**, enable Email sign-ups for customer activation. In **Authentication → Users**, create the first administrator with a strong password.
 5. In the SQL Editor, grant that account the administrator role:
 
    ```sql
