@@ -9,6 +9,7 @@ const SOCIAL_PLATFORMS = ['Facebook', 'Instagram', 'LinkedIn', 'TikTok', 'YouTub
 const RESERVED_PUBLIC_SLUGS = new Set(['login', 'register', 'my-card', 'account', 'admin', 'privacy', 'terms'])
 const publicCardPath = (slug) => RESERVED_PUBLIC_SLUGS.has(slug) ? `/card/${slug}` : `/${slug}`
 const publicCardUrl = (slug) => `${window.location.origin}${publicCardPath(slug)}`
+const roleLandingPath = (isAdmin) => isAdmin ? '/admin/dashboard' : '/my-card'
 const DEFAULT_SECTIONS = { about: true, contact: true, social: true, location: true, booking: true, showcase: true }
 const CURRENT_YEAR = new Date().getFullYear()
 const DEFAULT_THEME_SETTINGS = {
@@ -39,9 +40,11 @@ function AuthProvider({ children }) {
   useEffect(() => {
     if (!supabase) return undefined
     let mounted = true
+    let roleRequest = 0
     const checkRole = async (nextSession) => {
+      const requestId = ++roleRequest
       if (!nextSession) {
-        if (mounted) {
+        if (mounted && requestId === roleRequest) {
           setSession(null)
           setIsAdmin(false)
           setLoading(false)
@@ -53,7 +56,7 @@ function AuthProvider({ children }) {
         setLoading(true)
       }
       const { data, error } = await supabase.rpc('is_admin')
-      if (mounted) {
+      if (mounted && requestId === roleRequest) {
         setIsAdmin(!error && data === true)
         setLoading(false)
       }
@@ -74,6 +77,12 @@ function AuthProvider({ children }) {
 
 function useAuth() {
   return useContext(AuthContext)
+}
+
+async function getRoleLandingPath(client) {
+  const { data: isAdmin, error } = await client.rpc('is_admin')
+  if (error) throw error
+  return roleLandingPath(isAdmin === true)
 }
 
 function Brand({ compact = false }) {
@@ -391,7 +400,7 @@ function LoginPage() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!authLoading && session) navigate(isAdmin ? '/admin/dashboard' : '/my-card', { replace: true })
+    if (!authLoading && session) navigate(roleLandingPath(isAdmin), { replace: true })
   }, [authLoading, session, isAdmin, navigate])
 
   async function handleSubmit(event) {
@@ -403,13 +412,12 @@ function LoginPage() {
       setRememberSession(remember)
       const { error: loginError } = await client.auth.signInWithPassword({ email: email.trim(), password })
       if (loginError) throw loginError
-      const { data, error: roleError } = await client.rpc('is_admin')
-      if (roleError) throw roleError
-      if (data !== true) {
+      const destination = await getRoleLandingPath(client)
+      if (destination !== '/admin/dashboard') {
         await client.auth.signOut()
         throw new Error('This account is not authorized to access SynTap administration.')
       }
-      navigate('/admin/dashboard', { replace: true })
+      navigate(destination, { replace: true })
     } catch (loginError) {
       setError(loginError.message || 'Unable to sign in. Please try again.')
     } finally {
@@ -440,7 +448,7 @@ function CustomerLoginPage() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!authLoading && session) navigate(isAdmin ? '/admin/dashboard' : '/my-card', { replace: true })
+    if (!authLoading && session) navigate(roleLandingPath(isAdmin), { replace: true })
   }, [authLoading, session, isAdmin, navigate])
 
   async function handleSubmit(event) {
@@ -455,9 +463,7 @@ function CustomerLoginPage() {
         password,
       })
       if (loginError) throw loginError
-      const { data: adminRole, error: roleError } = await client.rpc('is_admin')
-      if (roleError) throw roleError
-      navigate(adminRole ? '/admin/dashboard' : '/my-card', { replace: true })
+      navigate(await getRoleLandingPath(client), { replace: true })
     } catch (loginError) {
       setError(loginError.message || 'Unable to sign in.')
     } finally {
@@ -556,8 +562,10 @@ function CardActivationPage() {
         }
         throw new Error(messages[claimResult.error_code] || 'Card activation failed.')
       }
-      setSuccess('Your SynTap card has been successfully activated! You can now personalize your digital business card.')
-      window.setTimeout(() => navigate('/my-card', { replace: true }), 700)
+      if (!claimResult?.card_id || !claimResult?.public_slug) {
+        throw new Error('The card was activated, but its owner record was not returned. Please sign in to continue.')
+      }
+      navigate(`/my-card/${encodeURIComponent(claimResult.public_slug)}/edit`, { replace: true })
     } catch (activationError) {
       const message = activationError?.message || 'Activation could not be completed.'
       setError(/invalid|expired|used|cannot be claimed/i.test(message)
@@ -667,7 +675,7 @@ function CustomerCardEditRedirect() {
   useEffect(() => {
     let active = true
     requireSupabase().from('digital_cards')
-      .select('id')
+      .select('id, slug')
       .eq('owner_account_id', session.user.id)
       .eq('management_type', 'self-service')
       .order('claimed_at', { ascending: false })
@@ -678,7 +686,7 @@ function CustomerCardEditRedirect() {
           setError(`Could not find your card: ${fetchError.message}`)
           return
         }
-        if (data?.length === 1) navigate(`/my-card/${data[0].id}/edit`, { replace: true })
+        if (data?.length === 1) navigate(`/my-card/${encodeURIComponent(data[0].slug)}/edit`, { replace: true })
         else navigate('/my-card', { replace: true })
       })
       .catch((fetchError) => {
@@ -689,6 +697,54 @@ function CustomerCardEditRedirect() {
 
   if (error) return <div className="form-error" role="alert">{error}</div>
   return <div className="full-loader"><span className="spinner" />Opening your card editor…</div>
+}
+
+function CustomerCardEditorRoute() {
+  const { id: cardReference } = useParams()
+  const { session } = useAuth()
+  const [cardId, setCardId] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    async function resolveOwnedCard() {
+      try {
+        const client = requireSupabase()
+        let { data, error: lookupError } = await client.from('digital_cards')
+          .select('id')
+          .eq('slug', cardReference)
+          .eq('owner_account_id', session.user.id)
+          .eq('management_type', 'self-service')
+          .maybeSingle()
+        if (lookupError) throw lookupError
+        if (!data && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cardReference)) {
+          const idLookup = await client.from('digital_cards')
+            .select('id')
+            .eq('id', cardReference)
+            .eq('owner_account_id', session.user.id)
+            .eq('management_type', 'self-service')
+            .maybeSingle()
+          data = idLookup.data
+          lookupError = idLookup.error
+          if (lookupError) throw lookupError
+        }
+        if (!active) return
+        if (!data) {
+          setError('This card was not found or you do not have permission to edit it.')
+          return
+        }
+        setCardId(data.id)
+      } catch (lookupError) {
+        if (active) setError(`Could not verify card ownership: ${lookupError.message}`)
+      }
+    }
+    void resolveOwnedCard()
+    return () => { active = false }
+  }, [cardReference, session.user.id])
+
+  if (error) return <div className="form-error" role="alert">{error}</div>
+  if (!cardId) return <div className="full-loader"><span className="spinner" />Verifying card ownership…</div>
+  return <CardEditorPage editing customerMode cardId={cardId} />
 }
 
 function CustomerCardPanel({ card }) {
@@ -721,7 +777,7 @@ function CustomerCardPanel({ card }) {
     </div>
     <p className="form-hint">Permanent link: {publicCardPath(card.slug)}</p>
     <div className="row-actions" style={{ marginTop: 16 }}>
-      <Link className="button button-yellow" to={`/my-card/${card.id}/edit`}>Edit My Card</Link>
+      <Link className="button button-yellow" to={`/my-card/${encodeURIComponent(card.slug)}/edit`}>Edit My Card</Link>
       {card.status === 'published' && card.inventory_status === 'active' && <Link className="button button-outline" target="_blank" rel="noreferrer" to={publicCardPath(card.slug)}>View Public Profile</Link>}
       <button type="button" className="button button-outline" onClick={async () => {
         try { await copyText(publicCardUrl(card.slug)) } catch (copyError) { setError(copyError.message) }
@@ -1173,8 +1229,9 @@ function shortProfileSlug(value) {
   return fieldSlug(words.length > 1 ? `${words[0]} ${words[words.length - 1]}` : value)
 }
 
-function CardEditorPage({ editing = false, customerMode = false }) {
-  const { id } = useParams()
+function CardEditorPage({ editing = false, customerMode = false, cardId }) {
+  const { id: routeId } = useParams()
+  const id = cardId || routeId
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [generatedDraftId] = useState(() => crypto.randomUUID())
@@ -2237,7 +2294,7 @@ function RoutedApp() {
     <Route path="/my-card" element={<CustomerProtectedRoute><CustomerLayout><CustomerDashboardPage /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/my-card/settings" element={<CustomerProtectedRoute><CustomerLayout><CustomerSettingsPage /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/my-card/edit" element={<CustomerProtectedRoute><CustomerLayout><CustomerCardEditRedirect /></CustomerLayout></CustomerProtectedRoute>} />
-    <Route path="/my-card/:id/edit" element={<CustomerProtectedRoute><CustomerLayout><CardEditorPage editing customerMode /></CustomerLayout></CustomerProtectedRoute>} />
+    <Route path="/my-card/:id/edit" element={<CustomerProtectedRoute><CustomerLayout><CustomerCardEditorRoute /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/privacy" element={<LegalPage />} /><Route path="/terms" element={<LegalPage terms />} />
     <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
     <Route path="/admin/dashboard" element={<ProtectedRoute><AdminLayout><DashboardPage /></AdminLayout></ProtectedRoute>} />
