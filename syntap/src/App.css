@@ -276,6 +276,22 @@ body, body *:not(.bi) { font-family: 'DM Sans', Arial, sans-serif !important; }
   min-height: 48px;
   padding: 6px 10px;
 }
+.code-status { display: block; color: #77766f; font-size: 9px; margin: 6px 0 2px; text-transform: capitalize; }
+.customer-shell .sidebar-caption { color: #9a7a13; }
+.customer-card-panel { min-width: 0; }
+.customer-card-panel h2 { overflow-wrap: anywhere; }
+.customer-qr-preview { width: 160px; margin: 16px auto 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: white; }
+.customer-qr-preview img { display: block; width: 100%; height: auto; }
+.customer-password-fields { display: grid; width: min(100%, 340px); gap: 12px; }
+.customer-password-fields label { display: grid; gap: 7px; color: #3e3e39; font-size: 11px; font-weight: 700; }
+.customer-password-fields input { min-height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 11px; }
+.customer-password-fields .button { justify-self: start; }
+.customer-password-form { align-items: flex-start; }
+.customer-shell .page-title .section-kicker { color: #9a7a13; }
+@media (max-width: 760px) {
+  .customer-password-form { flex-direction: column; }
+  .customer-password-fields { width: 100%; }
+}
 @media (max-width: 760px) {
   .nfc-form { grid-template-columns: 1fr; }.nfc-tag-row select { max-width: 130px; }.nfc-instructions { flex-wrap: wrap; }.nfc-instructions .text-action { margin-left: 28px; }
 }

@@ -122,6 +122,8 @@ as $$
 declare
   safe_slug text;
   target_id uuid;
+  crypto_schema text;
+  activation_hash text;
 begin
   if not (select public.is_admin()) then
     raise exception 'Administrator access required' using errcode = '42501';
@@ -136,6 +138,23 @@ begin
     raise exception 'Activation code must contain at least 8 characters';
   end if;
 
+  select ns.nspname into crypto_schema
+  from pg_catalog.pg_extension ext
+  join pg_catalog.pg_namespace ns on ns.oid = ext.extnamespace
+  where ext.extname = 'pgcrypto';
+
+  if crypto_schema is null then
+    raise exception 'The pgcrypto extension is not installed';
+  end if;
+
+  execute pg_catalog.format(
+    'select %I.crypt($1, %I.gen_salt(''bf''))',
+    crypto_schema,
+    crypto_schema
+  )
+  into activation_hash
+  using activation_code;
+
   insert into public.digital_cards (
     slug, full_name, status, management_type, inventory_status, card_identifier
   )
@@ -143,7 +162,7 @@ begin
   returning id into target_id;
 
   insert into public.card_activation_codes (card_id, code_hash)
-  values (target_id, crypt(activation_code, gen_salt('bf')));
+  values (target_id, activation_hash);
 
   insert into public.card_ownership_events (card_id, action, performed_by, notes)
   values (target_id, 'created', (select auth.uid()), 'Self-service card created');
@@ -168,6 +187,8 @@ declare
   target_card public.digital_cards%rowtype;
   target_code public.card_activation_codes%rowtype;
   owner_user_id uuid;
+  crypto_schema text;
+  code_valid boolean;
 begin
   owner_user_id := (select auth.uid());
   if owner_user_id is null then
@@ -190,19 +211,36 @@ begin
     raise exception 'This card is already claimed';
   end if;
 
-  select * into target_code
-  from public.card_activation_codes
-  where card_id = target_card.id
-    and used = false
-    and (expires_at is null or expires_at > now())
-  order by created_at desc
+  select activation.* into target_code
+  from public.card_activation_codes as activation
+  where activation.card_id = target_card.id
+    and activation.used = false
+    and (activation.expires_at is null or activation.expires_at > now())
+  order by activation.created_at desc
   limit 1
   for update;
 
   if target_code.id is null then
     raise exception 'Activation code is invalid or expired';
   end if;
-  if not (crypt(coalesce(activation_code, ''), target_code.code_hash) = target_code.code_hash) then
+
+  select ns.nspname into crypto_schema
+  from pg_catalog.pg_extension ext
+  join pg_catalog.pg_namespace ns on ns.oid = ext.extnamespace
+  where ext.extname = 'pgcrypto';
+
+  if crypto_schema is null then
+    raise exception 'The pgcrypto extension is not installed';
+  end if;
+
+  execute pg_catalog.format(
+    'select %I.crypt($1, $2) = $2',
+    crypto_schema
+  )
+  into code_valid
+  using coalesce(activation_code, ''), target_code.code_hash;
+
+  if not code_valid then
     raise exception 'Activation code is invalid';
   end if;
 
