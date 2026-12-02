@@ -280,6 +280,12 @@ body, body *:not(.bi) { font-family: 'DM Sans', Arial, sans-serif !important; }
 .customer-shell .sidebar-caption { color: #9a7a13; }
 .customer-card-panel { min-width: 0; }
 .customer-card-panel h2 { overflow-wrap: anywhere; }
+.customer-card-identity { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.customer-card-identity h2 { margin: 0 0 7px; font: 700 16px 'Manrope'; }
+.customer-card-photo,
+.customer-card-photo-fallback { width: 58px; height: 58px; flex: 0 0 58px; border-radius: 50%; object-fit: cover; }
+.customer-card-photo-fallback { display: grid; place-items: center; background: #f3edda; color: #806600; font: 700 20px 'Manrope'; }
+.customer-card-identity .status-badge { margin: 0 5px 0 0; }
 .customer-qr-preview { width: 160px; margin: 16px auto 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: white; }
 .customer-qr-preview img { display: block; width: 100%; height: auto; }
 .customer-password-fields { display: grid; width: min(100%, 340px); gap: 12px; }

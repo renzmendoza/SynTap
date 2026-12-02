@@ -6,6 +6,9 @@ import './App.css'
 
 const AuthContext = createContext(null)
 const SOCIAL_PLATFORMS = ['Facebook', 'Instagram', 'LinkedIn', 'TikTok', 'YouTube', 'X', 'GitHub', 'WhatsApp', 'Viber', 'Telegram', 'Messenger', 'Signal', 'Discord', 'WeChat', 'LINE', 'Slack', 'Skype', 'Behance', 'Dribbble', 'Calendly', 'Other']
+const RESERVED_PUBLIC_SLUGS = new Set(['login', 'register', 'my-card', 'account', 'admin', 'privacy', 'terms'])
+const publicCardPath = (slug) => RESERVED_PUBLIC_SLUGS.has(slug) ? `/card/${slug}` : `/${slug}`
+const publicCardUrl = (slug) => `${window.location.origin}${publicCardPath(slug)}`
 const DEFAULT_SECTIONS = { about: true, contact: true, social: true, location: true, booking: true, showcase: true }
 const CURRENT_YEAR = new Date().getFullYear()
 const DEFAULT_THEME_SETTINGS = {
@@ -330,7 +333,7 @@ function HomePage() {
         <nav className="nav-links" aria-label="Main navigation">
           <a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#contact">Contact</a>
         </nav>
-        <><Link className="button button-plain" to="/account/login">Customer login</Link><Link className="button button-dark nav-login" to="/admin/login">Admin login <Icon name="arrow" size={16} /></Link></>
+        <><Link className="button button-plain" to="/login">Customer login</Link><Link className="button button-dark nav-login" to="/admin/login">Admin login <Icon name="arrow" size={16} /></Link></>
       </header>
       <main>
         <section className="hero-section">
@@ -378,7 +381,7 @@ function HomePage() {
 }
 
 function LoginPage() {
-  const { session, isAdmin } = useAuth()
+  const { session, isAdmin, loading: authLoading } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -387,7 +390,9 @@ function LoginPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { if (session && isAdmin) navigate('/admin/dashboard', { replace: true }) }, [session, isAdmin, navigate])
+  useEffect(() => {
+    if (!authLoading && session) navigate(isAdmin ? '/admin/dashboard' : '/my-card', { replace: true })
+  }, [authLoading, session, isAdmin, navigate])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -427,7 +432,7 @@ function LoginPage() {
 }
 
 function CustomerLoginPage() {
-  const { session } = useAuth()
+  const { session, isAdmin, loading: authLoading } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -435,8 +440,8 @@ function CustomerLoginPage() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (session) navigate('/my-card', { replace: true })
-  }, [session, navigate])
+    if (!authLoading && session) navigate(isAdmin ? '/admin/dashboard' : '/my-card', { replace: true })
+  }, [authLoading, session, isAdmin, navigate])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -444,12 +449,15 @@ function CustomerLoginPage() {
     setBusy(true)
     try {
       setRememberSession(true)
-      const { error: loginError } = await requireSupabase().auth.signInWithPassword({
+      const client = requireSupabase()
+      const { error: loginError } = await client.auth.signInWithPassword({
         email: email.trim(),
         password,
       })
       if (loginError) throw loginError
-      navigate('/my-card', { replace: true })
+      const { data: adminRole, error: roleError } = await client.rpc('is_admin')
+      if (roleError) throw roleError
+      navigate(adminRole ? '/admin/dashboard' : '/my-card', { replace: true })
     } catch (loginError) {
       setError(loginError.message || 'Unable to sign in.')
     } finally {
@@ -457,7 +465,11 @@ function CustomerLoginPage() {
     }
   }
 
-  return <div className="auth-page"><div className="auth-side"><Link to="/" className="auth-back"><Icon name="leftArrow" size={14} /> Back to SynTap</Link><div className="auth-brand"><Brand /><p className="auth-quote">Manage your card.<br />Keep every connection close.</p></div></div><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CUSTOMER ACCOUNT</span><h1>Welcome back.</h1><p className="auth-subtitle">Sign in to manage your SynTap cards.</p>{error && <div className="form-error" role="alert">{error}</div>}<form className="auth-form" onSubmit={handleSubmit}><label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label><button className="button button-yellow auth-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <Icon name="arrow" size={17} /></button></form></div></main></div>
+  return <div className="auth-page"><div className="auth-side"><Link to="/" className="auth-back"><Icon name="leftArrow" size={14} /> Back to SynTap</Link><div className="auth-brand"><Brand /><p className="auth-quote">Manage your card.<br />Keep every connection close.</p></div></div><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CUSTOMER ACCOUNT</span><h1>Welcome back.</h1><p className="auth-subtitle">Sign in to manage your SynTap cards.</p>{error && <div className="form-error" role="alert">{error}</div>}<form className="auth-form" onSubmit={handleSubmit}><label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label><button className="button button-yellow auth-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <Icon name="arrow" size={17} /></button></form><p className="auth-security">New customer? <Link to="/register">Register during card activation</Link>.</p></div></main></div>
+}
+
+function CustomerRegistrationPage() {
+  return <div className="auth-page"><div className="auth-side"><Link to="/" className="auth-back"><Icon name="leftArrow" size={14} /> Back to SynTap</Link><div className="auth-brand"><Brand /><p className="auth-quote">Claim your card.<br />Make it yours.</p></div></div><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CUSTOMER ACCOUNT</span><h1>Activate your card to register.</h1><p className="auth-subtitle">Customer accounts are created during card activation, so your new account is linked securely to the card you received. Use the activation link printed with your card, then return here to sign in.</p><Link className="button button-yellow" to="/login">Go to customer login <Icon name="arrow" size={16} /></Link></div></main></div>
 }
 
 function CardActivationPage() {
@@ -561,14 +573,14 @@ function CardActivationPage() {
     return <div className="auth-page"><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CARD STATUS</span><h1>{card.inventory_status === 'suspended' ? 'This card is temporarily unavailable.' : 'This card is no longer available.'}</h1><p className="auth-subtitle">Please contact SynTap support for help with this card.</p></div></main></div>
   }
   if (!['unclaimed', 'pending_activation'].includes(card.inventory_status)) {
-    return <div className="auth-page"><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CARD STATUS</span><h1>This card is already activated.</h1><Link className="button button-yellow" to={`/card/${slug}`}>View digital card</Link></div></main></div>
+    return <div className="auth-page"><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CARD STATUS</span><h1>This card is already activated.</h1><Link className="button button-yellow" to={publicCardPath(slug)}>View digital card</Link></div></main></div>
   }
 
   return <div className="auth-page">
     <div className="auth-side"><Link to="/" className="auth-back"><Icon name="leftArrow" size={14} /> Back to SynTap</Link><div className="auth-brand"><Brand /><div className="auth-art"><div className="auth-art-card"><span className="auth-art-logo">S<span>•</span></span><div className="auth-art-lines"><i /><i /><i /></div><div className="auth-art-circle" /></div></div><p className="auth-quote">Your card is ready.<br />Make it yours.</p><span className="auth-side-caption">SELF-SERVICE ACTIVATION</span></div></div>
     <main className="auth-main"><div className="auth-form-wrap">
       <span className="section-kicker">ACTIVATE YOUR CARD</span><h1>Welcome to SynTap.</h1><p className="auth-subtitle">Your SynTap card is ready! Create your account to activate and personalize your digital business card.</p>
-      <div className="publish-card"><strong>{card.display_name || `Card ${card.card_identifier || card.slug}`}</strong><p>Card ID: {card.card_identifier || card.slug}</p><p>Permanent link: /card/{slug}</p></div>
+      <div className="publish-card"><strong>{card.display_name || `Card ${card.card_identifier || card.slug}`}</strong><p>Card ID: {card.card_identifier || card.slug}</p><p>Permanent link: {publicCardPath(slug)}</p></div>
       <div className="filter-controls" style={{ margin: '16px 0' }}><button type="button" className={`button ${mode === 'signup' ? 'button-dark' : 'button-outline'}`} onClick={() => setMode('signup')}>New account</button><button type="button" className={`button ${mode === 'login' ? 'button-dark' : 'button-outline'}`} onClick={() => setMode('login')}>I already have an account</button></div>
       {error && <div className="form-error" role="alert">{error}</div>}
       {success && <div className="form-success" role="status">{success}</div>}
@@ -585,9 +597,10 @@ function CardActivationPage() {
 }
 
 function CustomerProtectedRoute({ children }) {
-  const { session, loading } = useAuth()
+  const { session, isAdmin, loading } = useAuth()
   if (loading) return <div className="full-loader"><span className="spinner" />Checking your account…</div>
   if (!session) return <Navigate to="/account/login" replace />
+  if (isAdmin) return <Navigate to="/admin/dashboard" replace />
   return children
 }
 
@@ -606,7 +619,7 @@ function CustomerLayout({ children }) {
       <span className="sidebar-caption">MY ACCOUNT</span>
       <nav className="sidebar-nav">
         <NavLink to="/my-card" end onClick={() => setMenuOpen(false)} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}><Icon name="cards" /><span>My cards</span></NavLink>
-        <NavLink to="/my-card/settings" onClick={() => setMenuOpen(false)} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}><Icon name="settings" /><span>Account settings</span></NavLink>
+        <NavLink to="/account/settings" onClick={() => setMenuOpen(false)} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}><Icon name="settings" /><span>Account settings</span></NavLink>
       </nav>
       <div className="sidebar-bottom">
         <div className="sidebar-account"><div className="account-avatar">{session?.user?.email?.slice(0, 1).toUpperCase() || 'C'}</div><div className="account-meta"><strong>Card owner</strong><span>{session?.user?.email}</span></div></div>
@@ -646,13 +659,45 @@ function CustomerDashboardPage() {
   </>
 }
 
+function CustomerCardEditRedirect() {
+  const { session } = useAuth()
+  const navigate = useNavigate()
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    requireSupabase().from('digital_cards')
+      .select('id')
+      .eq('owner_account_id', session.user.id)
+      .eq('management_type', 'self-service')
+      .order('claimed_at', { ascending: false })
+      .limit(2)
+      .then(({ data, error: fetchError }) => {
+        if (!active) return
+        if (fetchError) {
+          setError(`Could not find your card: ${fetchError.message}`)
+          return
+        }
+        if (data?.length === 1) navigate(`/my-card/${data[0].id}/edit`, { replace: true })
+        else navigate('/my-card', { replace: true })
+      })
+      .catch((fetchError) => {
+        if (active) setError(`Could not find your card: ${fetchError.message}`)
+      })
+    return () => { active = false }
+  }, [session.user.id, navigate])
+
+  if (error) return <div className="form-error" role="alert">{error}</div>
+  return <div className="full-loader"><span className="spinner" />Opening your card editor…</div>
+}
+
 function CustomerCardPanel({ card }) {
   const [qrUrl, setQrUrl] = useState('')
   const [error, setError] = useState('')
   async function createQr() {
     try {
       const { default: QRCode } = await import('qrcode')
-      const generatedUrl = await QRCode.toDataURL(`${window.location.origin}/card/${card.slug}`, { width: 360, margin: 2 })
+      const generatedUrl = await QRCode.toDataURL(publicCardUrl(card.slug), { width: 360, margin: 2 })
       setQrUrl(generatedUrl)
       setError('')
       return generatedUrl
@@ -670,15 +715,16 @@ function CustomerCardPanel({ card }) {
     link.click()
   }
   return <section className="panel customer-card-panel" style={{ padding: 18 }}>
-    <span className={`status-badge status-${card.status === 'published' ? 'published' : 'draft'}`}>{card.status === 'published' ? 'Published' : 'Draft'}</span>
-    <span className="status-badge status-draft">{card.inventory_status}</span>
-    <h2 style={{ fontFamily: 'Manrope', marginTop: 14 }}>{card.full_name}</h2>
-    <p className="form-hint">Permanent link: /card/{card.slug}</p>
+    <div className="customer-card-identity">
+      {card.profile_image ? <MediaImage className="customer-card-photo" path={card.profile_image} alt="" /> : <span className="customer-card-photo-fallback">{card.full_name?.slice(0, 1) || '?'}</span>}
+      <div><h2>{card.full_name}</h2><span className={`status-badge status-${card.status === 'published' ? 'published' : 'draft'}`}>{card.status === 'published' ? 'Published' : 'Draft'}</span><span className="status-badge status-draft">{card.inventory_status?.replace('_', ' ')}</span></div>
+    </div>
+    <p className="form-hint">Permanent link: {publicCardPath(card.slug)}</p>
     <div className="row-actions" style={{ marginTop: 16 }}>
-      <Link className="button button-yellow" to={`/my-card/${card.id}/edit`}>Edit card</Link>
-      <Link className="button button-outline" target="_blank" rel="noreferrer" to={`/card/${card.slug}`}>Preview</Link>
+      <Link className="button button-yellow" to={`/my-card/${card.id}/edit`}>Edit My Card</Link>
+      {card.status === 'published' && card.inventory_status === 'active' && <Link className="button button-outline" target="_blank" rel="noreferrer" to={publicCardPath(card.slug)}>View Public Profile</Link>}
       <button type="button" className="button button-outline" onClick={async () => {
-        try { await copyText(`${window.location.origin}/card/${card.slug}`) } catch (copyError) { setError(copyError.message) }
+        try { await copyText(publicCardUrl(card.slug)) } catch (copyError) { setError(copyError.message) }
       }}>Copy URL</button>
       <button type="button" className="button button-outline" onClick={downloadQr}>Download QR</button>
     </div>
@@ -728,7 +774,8 @@ function CustomerSettingsPage() {
 function ProtectedRoute({ children }) {
   const { session, isAdmin, loading } = useAuth()
   if (loading) return <div className="full-loader"><span className="spinner" />Checking administrator access…</div>
-  if (!session || !isAdmin) return <Navigate to="/admin/login" replace />
+  if (!session) return <Navigate to="/admin/login" replace />
+  if (!isAdmin) return <Navigate to="/my-card" replace />
   return children
 }
 
@@ -920,6 +967,10 @@ function CardsPage() {
       setInventoryError('Enter a card display name and physical card identifier.')
       return
     }
+    if (RESERVED_PUBLIC_SLUGS.has(permanentSlug)) {
+      setInventoryError('This name creates a reserved public URL. Choose a different card name.')
+      return
+    }
     setInventoryBusy(true)
     setInventoryError('')
     try {
@@ -1063,14 +1114,14 @@ function CardsPage() {
   }
   async function copyUrl(slug) {
     try {
-      await copyText(`${window.location.origin}/card/${slug}`)
+      await copyText(publicCardUrl(slug))
       setToast('Public URL copied.')
     } catch (copyError) { window.alert(copyError.message) }
   }
   return <><PageTitle title="Digital cards" subtitle="Create and manage every profile and physical card in your workspace." action={<><button className="button button-outline" type="button" onClick={openCreateInventoryDialog}><Icon name="nfc" size={18} /> Create unclaimed card</button><Link className="button button-yellow" to="/admin/cards/new"><Icon name="plus" size={18} /> Create admin-managed card</Link></>} />
     {error && <div className="form-error">{error}</div>}
     <section className="panel cards-panel"><div className="filters-row"><label className="search-field"><Icon name="search" size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, company, or slug…" /></label><div className="filter-controls"><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by status"><option value="all">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option></select><select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort cards"><option value="updated_at">Recently updated</option><option value="created_at">Date created</option><option value="full_name">Name</option></select></div></div>
-      {loading ? <div className="empty-small"><span className="spinner" />Loading cards…</div> : filtered.length ? <div className="table-wrap"><table className="cards-table"><thead><tr><th>PROFILE</th><th>PERMANENT URL</th><th>PROFILE</th><th>INVENTORY / CODE</th><th>VIEWS</th><th>UPDATED</th><th>ACTIONS</th></tr></thead><tbody>{filtered.map((card) => <tr key={card.id}><td><div className="table-person">{card.profile_image ? <MediaImage path={card.profile_image} alt="" /> : <span className="table-initial">{card.full_name?.slice(0, 1) || '?'}</span>}<span><strong>{card.full_name}</strong><small>{card.job_title || card.company || 'Digital profile'}</small></span></div></td><td><span className="slug-cell">/card/{card.slug}</span></td><td><StatusBadge status={card.status} /></td><td><span className="status-badge status-draft">{card.management_type === 'self-service' ? card.inventory_status?.replace('_', ' ') : 'Admin-managed'}</span>{card.management_type === 'self-service' && <><small className="code-status">Code: {activationStatuses[card.id] || 'checking…'}</small>{['unclaimed', 'pending_activation'].includes(card.inventory_status) && <button type="button" className="text-action" disabled={inventoryBusy} onClick={() => reissueActivationCode(card)}>Reissue code</button>}</>}</td><td>{viewCounts[card.id] || 0}</td><td>{formatDate(card.updated_at)}</td><td><div className="row-actions">{card.management_type !== 'self-service' && <Link className="icon-link" title="Edit admin-managed card" to={`/admin/cards/${card.id}/edit`}><Icon name="settings" size={17} /></Link>}{card.status === 'published' && <Link className="icon-link" title="Preview public card" target="_blank" rel="noreferrer" to={`/card/${card.slug}`}><Icon name="external" size={16} /></Link>}<button className="icon-link" title="Copy permanent URL" onClick={() => copyUrl(card.slug)}><Icon name="copy" size={16} /></button>{card.management_type !== 'self-service' && <button className="text-action" onClick={() => updateStatus(card, card.status === 'published' ? 'draft' : 'published')}>{card.status === 'published' ? 'Unpublish' : 'Publish'}</button>}{card.management_type === 'self-service' && <button className="text-action" onClick={() => setInventoryStatus(card, card.inventory_status === 'suspended' ? (card.owner_account_id ? 'active' : 'unclaimed') : 'suspended')}>{card.inventory_status === 'suspended' ? 'Reactivate' : 'Suspend'}</button>}<button className="text-action danger-action" onClick={() => remove(card)}>Delete</button>{card.management_type !== 'self-service' && <button className="text-action" onClick={() => duplicate(card)}>Duplicate</button>}</div></td></tr>)}</tbody></table></div> : <EmptyState icon="cards" title={query || status !== 'all' ? 'No matching cards' : 'No cards yet'} body={query || status !== 'all' ? 'Try a different search or filter.' : 'Create your first digital profile to get started.'} action={!query && status === 'all' && <Link className="button button-yellow" to="/admin/cards/new">Create a card <Icon name="arrow" size={16} /></Link>} />}
+      {loading ? <div className="empty-small"><span className="spinner" />Loading cards…</div> : filtered.length ? <div className="table-wrap"><table className="cards-table"><thead><tr><th>PROFILE</th><th>PERMANENT URL</th><th>PROFILE</th><th>INVENTORY / CODE</th><th>VIEWS</th><th>UPDATED</th><th>ACTIONS</th></tr></thead><tbody>{filtered.map((card) => <tr key={card.id}><td><div className="table-person">{card.profile_image ? <MediaImage path={card.profile_image} alt="" /> : <span className="table-initial">{card.full_name?.slice(0, 1) || '?'}</span>}<span><strong>{card.full_name}</strong><small>{card.job_title || card.company || 'Digital profile'}</small></span></div></td><td><span className="slug-cell">{publicCardPath(card.slug)}</span></td><td><StatusBadge status={card.status} /></td><td><span className="status-badge status-draft">{card.management_type === 'self-service' ? card.inventory_status?.replace('_', ' ') : 'Admin-managed'}</span>{card.management_type === 'self-service' && <><small className="code-status">Code: {activationStatuses[card.id] || 'checking…'}</small>{['unclaimed', 'pending_activation'].includes(card.inventory_status) && <button type="button" className="text-action" disabled={inventoryBusy} onClick={() => reissueActivationCode(card)}>Reissue code</button>}</>}</td><td>{viewCounts[card.id] || 0}</td><td>{formatDate(card.updated_at)}</td><td><div className="row-actions">{card.management_type !== 'self-service' && <Link className="icon-link" title="Edit admin-managed card" to={`/admin/cards/${card.id}/edit`}><Icon name="settings" size={17} /></Link>}{card.status === 'published' && <Link className="icon-link" title="Preview public card" target="_blank" rel="noreferrer" to={publicCardPath(card.slug)}><Icon name="external" size={16} /></Link>}<button className="icon-link" title="Copy permanent URL" onClick={() => copyUrl(card.slug)}><Icon name="copy" size={16} /></button>{card.management_type !== 'self-service' && <button className="text-action" onClick={() => updateStatus(card, card.status === 'published' ? 'draft' : 'published')}>{card.status === 'published' ? 'Unpublish' : 'Publish'}</button>}{card.management_type === 'self-service' && <button className="text-action" onClick={() => setInventoryStatus(card, card.inventory_status === 'suspended' ? (card.owner_account_id ? 'active' : 'unclaimed') : 'suspended')}>{card.inventory_status === 'suspended' ? 'Reactivate' : 'Suspend'}</button>}<button className="text-action danger-action" onClick={() => remove(card)}>Delete</button>{card.management_type !== 'self-service' && <button className="text-action" onClick={() => duplicate(card)}>Duplicate</button>}</div></td></tr>)}</tbody></table></div> : <EmptyState icon="cards" title={query || status !== 'all' ? 'No matching cards' : 'No cards yet'} body={query || status !== 'all' ? 'Try a different search or filter.' : 'Create your first digital profile to get started.'} action={!query && status === 'all' && <Link className="button button-yellow" to="/admin/cards/new">Create a card <Icon name="arrow" size={16} /></Link>} />}
       <Toast message={toast} onClose={() => setToast('')} />
     </section>
     {inventoryDialogOpen && <div className="crop-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setInventoryDialogOpen(false) }}>
@@ -1079,7 +1130,7 @@ function CardsPage() {
         <div className="field-grid" style={{ padding: 20 }}>
           <label className="field-full">Default display name<input value={inventoryName} onChange={(event) => setInventoryName(event.target.value)} placeholder="e.g. Default Card 123" autoFocus maxLength="120" /></label>
           <label className="field-full">Physical card identifier<input value={inventoryIdentifier} onChange={(event) => setInventoryIdentifier(event.target.value)} placeholder="e.g. ST-2026-TEST-001" /></label>
-          <div className="public-url-preview field-full"><span>PERMANENT NFC / QR URL</span><strong>{window.location.origin}/card/{fieldSlug(inventoryName) || 'default-card'}</strong></div>
+          <div className="public-url-preview field-full"><span>PERMANENT NFC / QR URL</span><strong>{publicCardUrl(fieldSlug(inventoryName) || 'default-card')}</strong></div>
           <p className="form-hint field-full">The URL slug is generated from this name and will not change when the customer edits their profile name. The card starts Unclaimed.</p>
         </div>
         {inventoryError && <p className="form-error" role="alert">{inventoryError}</p>}
@@ -1091,14 +1142,14 @@ function CardsPage() {
       <div className="field-grid" style={{ padding: 20 }}>
         <label className="field-full">Display name<input value={activationResult.name} readOnly /></label>
         <label className="field-full">Card identifier<input value={activationResult.identifier} readOnly /></label>
-        <label className="field-full">Permanent public URL<input value={`${window.location.origin}/card/${activationResult.slug}`} readOnly /></label>
+        <label className="field-full">Permanent public URL<input value={publicCardUrl(activationResult.slug)} readOnly /></label>
         <label className="field-full">One-time activation code<input value={activationResult.code} readOnly /></label>
         <p className="form-hint field-full">Give the activation code to the card recipient separately from the public URL.</p>
         {inventoryError && <p className="form-error field-full" role="alert">{inventoryError}</p>}
       </div>
       <footer><button type="button" className="button button-outline" onClick={async () => {
         try {
-          await copyText(`${window.location.origin}/card/${activationResult.slug}`)
+          await copyText(publicCardUrl(activationResult.slug))
           setToast('Permanent card URL copied.')
         } catch (copyError) { setInventoryError(copyError.message) }
       }}>Copy URL</button><button type="button" className="button button-yellow" onClick={async () => {
@@ -1449,6 +1500,10 @@ function CardEditorPage({ editing = false, customerMode = false }) {
         setError('Choose a valid public URL slug.')
         return
       }
+      if (!customerMode && RESERVED_PUBLIC_SLUGS.has(slug) && (!editing || savedCard.current?.slug !== slug)) {
+        setError('This slug is reserved for SynTap navigation. Choose another public URL.')
+        return
+      }
       if (card.map_url.trim() && !isGoogleMapsUrl(card.map_url)) {
         setError('Enter a valid Google Maps link, such as https://maps.google.com/...')
         return
@@ -1566,11 +1621,11 @@ function CardEditorPage({ editing = false, customerMode = false }) {
   }
   const addSocial = () => setCard((current) => ({ ...current, social_links: [...current.social_links, { platform: 'LinkedIn', url: '', label: '' }] }))
   const updateSocial = (index, key, value) => setCard((current) => ({ ...current, social_links: current.social_links.map((item, i) => i === index ? { ...item, [key]: value } : item) }))
-  const publicUrl = `${window.location.origin}/card/${fieldSlug(card.slug || 'your-name')}`
+  const publicUrl = publicCardUrl(fieldSlug(card.slug || 'your-name'))
   const editorTheme = normalizedTheme(card.theme_settings.theme)
   if (loading) return <div className="empty-small"><span className="spinner" />Loading profile…</div>
   return <><PageTitle title={customerMode ? 'Edit your card' : editing ? 'Edit digital card' : 'Create a digital card'} subtitle={customerMode ? 'Personalize your profile while keeping your NFC link permanent.' : 'Add profile details, contact links, and a personal touch.'} action={<Link className="button button-outline" to={customerMode ? '/my-card' : '/admin/cards'}>{customerMode ? 'Back to my cards' : 'Cancel'}</Link>} />
-    {error && <div className="form-error" role="alert">{error}</div>}{draftNotice && <div className="form-warning" role="status">{draftNotice}</div>}{success && <div className="form-success" role="status">{success} {card.status === 'published' && <Link target="_blank" rel="noreferrer" to={`/card/${card.slug}`}>View profile <Icon name="external" size={13} /></Link>}</div>}
+    {error && <div className="form-error" role="alert">{error}</div>}{draftNotice && <div className="form-warning" role="status">{draftNotice}</div>}{success && <div className="form-success" role="status">{success} {card.status === 'published' && <Link target="_blank" rel="noreferrer" to={publicCardPath(card.slug)}>View profile <Icon name="external" size={13} /></Link>}</div>}
     <form className="editor-grid" onSubmit={(event) => save(event, false)}>
       <fieldset className="editor-fieldset" disabled={busy}>
       <div className="editor-main">
@@ -1591,7 +1646,7 @@ function CardEditorPage({ editing = false, customerMode = false }) {
           <p className="form-hint">JPEG, PNG, WebP, or GIF; maximum 5 MB per photo. Reordering is saved with the card.</p>
         </section>
         <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">05</span><div><h2>{customerMode ? 'Permanent card URL' : 'Public URL'}</h2><p>{customerMode ? 'This permanent link is programmed into your NFC card and will not change.' : 'This short link is used by the profile, QR code, and NFC card.'}</p></div></div>
-          {customerMode ? <p className="form-hint">Your permanent URL is <strong>{window.location.origin}/card/{card.slug}</strong>. Changing your display name will not change this link.</p> : <><label>Profile URL slug<div className="slug-input"><span>/card/</span><input value={card.slug} onChange={(event) => { setSlugTouched(true); update('slug', fieldSlug(event.target.value)) }} placeholder="alex-santos" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required /></div></label><button type="button" className="button button-outline button-small slug-suggest" onClick={useShortSlug}><Icon name="link" size={15} /> Use short link</button><div className="public-url-preview"><span>PUBLIC URL PREVIEW</span><strong>{publicUrl}</strong></div><p className="form-hint slug-warning">Changing a published profile’s slug changes its URL. Previously shared links and printed QR codes using the old URL will no longer open this profile.</p></>}
+          {customerMode ? <p className="form-hint">Your permanent URL is <strong>{publicCardUrl(card.slug)}</strong>. Changing your display name will not change this link.</p> : <><label>Profile URL slug<div className="slug-input"><span>/</span><input value={card.slug} onChange={(event) => { setSlugTouched(true); update('slug', fieldSlug(event.target.value)) }} placeholder="alex-santos" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required /></div></label><button type="button" className="button button-outline button-small slug-suggest" onClick={useShortSlug}><Icon name="link" size={15} /> Use short link</button><div className="public-url-preview"><span>PUBLIC URL PREVIEW</span><strong>{publicUrl}</strong></div><p className="form-hint slug-warning">Changing a published profile’s slug changes its URL. Previously shared links and printed QR codes using the old URL will no longer open this profile.</p></>}
         </section>
       </div>
       <aside className="editor-side">
@@ -1793,31 +1848,14 @@ function PublicCardPage() {
       requestInProgress = true
       try {
         const client = requireSupabase()
-        const cardQuery = () => client
-          .from('digital_cards')
-          .select('full_name, job_title, company, bio, profile_image, company_logo, cover_image, phone, email, whatsapp, website, address, map_url, booking_url, theme_settings, section_settings, social_links, showcase_images')
-          .eq('slug', slug)
-          .eq('status', 'published')
-          .eq('inventory_status', 'active')
-          .maybeSingle()
-        let { data, error: fetchError } = await cardQuery()
-        if (fetchError && /showcase_images/i.test(fetchError.message) && ['PGRST204', '42703'].includes(fetchError.code)) {
-          const fallback = await client
-            .from('digital_cards')
-            .select('full_name, job_title, company, bio, profile_image, company_logo, cover_image, phone, email, whatsapp, website, address, map_url, booking_url, theme_settings, section_settings, social_links')
-            .eq('slug', slug)
-            .eq('status', 'published')
-            .eq('inventory_status', 'active')
-            .maybeSingle()
-          data = fallback.data
-          fetchError = fallback.error
-        }
+        const { data: publicRows, error: fetchError } = await client.rpc('public_card_by_slug', { profile_slug: slug })
         if (!active) return
         if (fetchError) {
           if (hasLoadedCard) setNotice(`Could not refresh the latest profile: ${fetchError.message}`)
           else setError(fetchError.message)
           return
         }
+        const data = publicRows?.[0] || null
         if (!data) {
           hasLoadedCard = false
           setCard(null)
@@ -2025,7 +2063,7 @@ function QrCodesPage() {
   useEffect(() => {
     if (!selected) return
     let active = true
-    const url = `${window.location.origin}/card/${selected.slug}?via=qr`
+    const url = `${publicCardUrl(selected.slug)}?via=qr`
     async function generateCodes() {
       const { default: QRCode } = await import('qrcode')
       const [pngUrl, svg, tagsResult] = await Promise.all([
@@ -2087,16 +2125,16 @@ function QrCodesPage() {
     <PageTitle title="QR codes" subtitle="Generate permanent QR codes for published profiles and unclaimed inventory cards." />
     {error && <div className="form-error">{error}</div>}
     {loading ? <div className="empty-small"><span className="spinner" />Loading published cards…</div> : published.length === 0 ? <section className="panel"><EmptyState icon="qr" title="No published profiles yet" body="Publish a digital card before generating its QR code." action={<Link className="button button-yellow" to="/admin/cards">Go to digital cards <Icon name="arrow" size={16} /></Link>} /></section> : <div className="qr-layout">
-      <section className="panel qr-list"><div className="panel-heading"><div><h2>Published profiles</h2><p>Select a profile to generate its QR code.</p></div></div>{published.map((card) => <button key={card.id} className={`qr-card-row${selected?.id === card.id ? ' selected' : ''}`} onClick={() => { setQrUrl(''); setQrSvg(''); setNfcTags([]); setSelected(card) }}><span className="table-initial">{card.full_name?.slice(0, 1)}</span><span><strong>{card.full_name}</strong><small>/card/{card.slug}</small></span><Icon name="arrow" size={16} /></button>)}</section>
+      <section className="panel qr-list"><div className="panel-heading"><div><h2>Published profiles</h2><p>Select a profile to generate its QR code.</p></div></div>{published.map((card) => <button key={card.id} className={`qr-card-row${selected?.id === card.id ? ' selected' : ''}`} onClick={() => { setQrUrl(''); setQrSvg(''); setNfcTags([]); setSelected(card) }}><span className="table-initial">{card.full_name?.slice(0, 1)}</span><span><strong>{card.full_name}</strong><small>{publicCardPath(card.slug)}</small></span><Icon name="arrow" size={16} /></button>)}</section>
       <section className="panel qr-preview-panel">{selected ? <>
         <div className="panel-heading"><div><h2>QR preview</h2><p>Plain, high-contrast code for reliable scanning.</p></div></div>
-        {qrError ? <div className="form-error">{qrError}</div> : qrUrl ? <div className="qr-code-frame"><img src={qrUrl} alt={`QR code for ${selected.full_name}`} /><strong>{selected.full_name}</strong><span>{window.location.origin}/card/{selected.slug}</span></div> : <div className="empty-small"><span className="spinner" />Generating QR code…</div>}
+        {qrError ? <div className="form-error">{qrError}</div> : qrUrl ? <div className="qr-code-frame"><img src={qrUrl} alt={`QR code for ${selected.full_name}`} /><strong>{selected.full_name}</strong><span>{publicCardUrl(selected.slug)}</span></div> : <div className="empty-small"><span className="spinner" />Generating QR code…</div>}
         <div className="qr-actions">
           <button className="button button-yellow" onClick={downloadQr} disabled={!qrUrl}>Download PNG <Icon name="download" size={15} /></button>
           <button className="button button-outline" onClick={downloadSvg} disabled={!qrSvg}>Download SVG <Icon name="download" size={15} /></button>
-          <button className="button button-outline" onClick={async () => { try { await copyText(`${window.location.origin}/card/${selected.slug}`); setToast('Public URL copied.') } catch (copyError) { setQrError(copyError.message) } }}>Copy public URL <Icon name="copy" size={16} /></button>
+          <button className="button button-outline" onClick={async () => { try { await copyText(publicCardUrl(selected.slug)); setToast('Public URL copied.') } catch (copyError) { setQrError(copyError.message) } }}>Copy public URL <Icon name="copy" size={16} /></button>
         </div>
-        <div className="nfc-instructions"><span className="nfc-icon"><Icon name="nfc" size={18} /></span><span><strong>Program an NFC card</strong><small>Use a compatible device to write this URL to the physical tag. SynTap does not write to NFC hardware.</small></span><button className="text-action" onClick={async () => { try { await copyText(`${window.location.origin}/card/${selected.slug}?via=nfc`); setToast('NFC-attributed profile URL copied.') } catch (copyError) { setNfcError(copyError.message) } }}>Copy NFC URL</button></div>
+        <div className="nfc-instructions"><span className="nfc-icon"><Icon name="nfc" size={18} /></span><span><strong>Program an NFC card</strong><small>Use a compatible device to write this URL to the physical tag. SynTap does not write to NFC hardware.</small></span><button className="text-action" onClick={async () => { try { await copyText(`${publicCardUrl(selected.slug)}?via=nfc`); setToast('NFC-attributed profile URL copied.') } catch (copyError) { setNfcError(copyError.message) } }}>Copy NFC URL</button></div>
         {nfcError && <div className="form-error nfc-error">{nfcError}</div>}
         <div className="nfc-manager">
           <h3>NFC tag inventory</h3>
@@ -2161,7 +2199,7 @@ function AnalyticsPage() {
     {error && <div className="form-error">{error}</div>}
     <div className="stat-grid analytics-stats">{[['Profile views', totalViews], ['QR-attributed visits', qrVisits], ['NFC-attributed visits', nfcVisits]].map(([label, count]) => <div className="stat-card" key={label}><div className="stat-top"><span>{label}</span><span className="stat-icon"><Icon name={label === 'Profile views' ? 'chart' : 'qr'} size={18} /></span></div><strong>{loading ? '—' : count}</strong><small>selected period</small></div>)}</div>
     <section className="panel analytics-chart-panel"><div className="panel-heading"><div><h2>Views over time</h2><p>{chartDays} most recent days in the selected period</p></div></div>{loading ? <div className="empty-small"><span className="spinner" />Loading chart…</div> : totalViews ? <div className="daily-chart" role="img" aria-label="Daily profile views bar chart">{dailyViews.map((day) => <div className="chart-column" key={day.label} title={`${day.label}: ${day.count} views`}><span>{day.count || ''}</span><div className="chart-track"><i style={{ height: `${Math.max(day.count ? 8 : 2, (day.count / maxDailyViews) * 100)}%` }} /></div><small>{day.label}</small></div>)}</div> : <EmptyState icon="chart" title="No views in this period" body="Profile visits will appear here when visitors open a published card." />}</section>
-    <section className="panel analytics-panel"><div className="panel-heading"><div><h2>Most-viewed profiles</h2><p>Views recorded within the selected period.</p></div></div>{loading ? <div className="empty-small"><span className="spinner" />Loading analytics…</div> : mostViewed.length ? <div className="table-wrap"><table><thead><tr><th>PROFILE</th><th>PUBLIC URL</th><th>VIEWS</th></tr></thead><tbody>{mostViewed.map((card) => <tr key={card.id}><td><div className="table-person"><span className="table-initial">{card.full_name.slice(0, 1)}</span><span><strong>{card.full_name}</strong></span></div></td><td>/card/{card.slug}</td><td><strong>{counts.get(card.id) || 0}</strong></td></tr>)}</tbody></table></div> : <EmptyState icon="chart" title="No profile views yet" body="Once visitors open published profiles, recorded views will appear here." />}</section>
+    <section className="panel analytics-panel"><div className="panel-heading"><div><h2>Most-viewed profiles</h2><p>Views recorded within the selected period.</p></div></div>{loading ? <div className="empty-small"><span className="spinner" />Loading analytics…</div> : mostViewed.length ? <div className="table-wrap"><table><thead><tr><th>PROFILE</th><th>PUBLIC URL</th><th>VIEWS</th></tr></thead><tbody>{mostViewed.map((card) => <tr key={card.id}><td><div className="table-person"><span className="table-initial">{card.full_name.slice(0, 1)}</span><span><strong>{card.full_name}</strong></span></div></td><td>{publicCardPath(card.slug)}</td><td><strong>{counts.get(card.id) || 0}</strong></td></tr>)}</tbody></table></div> : <EmptyState icon="chart" title="No profile views yet" body="Once visitors open published profiles, recorded views will appear here." />}</section>
     <p className="analytics-footnote">SynTap stores profile view events without collecting visitor identities. QR and NFC attribution is only counted when the corresponding tagged URL is used.</p>
   </>
 }
@@ -2187,14 +2225,18 @@ function NotFoundPage() {
 function RoutedApp() {
   return <Routes>
     <Route path="/" element={<HomePage />} />
+    <Route path="/login" element={<CustomerLoginPage />} />
+    <Route path="/register" element={<CustomerRegistrationPage />} />
     <Route path="/admin/login" element={<LoginPage />} />
     <Route path="/account/login" element={<CustomerLoginPage />} />
     <Route path="/activate/:slug" element={<CardActivationPage />} />
     <Route path="/card/:slug" element={<PublicCardPage />} />
     <Route path="/account" element={<Navigate to="/my-card" replace />} />
+    <Route path="/account/settings" element={<CustomerProtectedRoute><CustomerLayout><CustomerSettingsPage /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/account/cards/:id/edit" element={<CustomerProtectedRoute><CustomerLayout><CardEditorPage editing customerMode /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/my-card" element={<CustomerProtectedRoute><CustomerLayout><CustomerDashboardPage /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/my-card/settings" element={<CustomerProtectedRoute><CustomerLayout><CustomerSettingsPage /></CustomerLayout></CustomerProtectedRoute>} />
+    <Route path="/my-card/edit" element={<CustomerProtectedRoute><CustomerLayout><CustomerCardEditRedirect /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/my-card/:id/edit" element={<CustomerProtectedRoute><CustomerLayout><CardEditorPage editing customerMode /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/privacy" element={<LegalPage />} /><Route path="/terms" element={<LegalPage terms />} />
     <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
@@ -2205,6 +2247,7 @@ function RoutedApp() {
     <Route path="/admin/qr-codes" element={<ProtectedRoute><AdminLayout><QrCodesPage /></AdminLayout></ProtectedRoute>} />
     <Route path="/admin/analytics" element={<ProtectedRoute><AdminLayout><AnalyticsPage /></AdminLayout></ProtectedRoute>} />
     <Route path="/admin/settings" element={<ProtectedRoute><AdminLayout><SettingsPage /></AdminLayout></ProtectedRoute>} />
+    <Route path="/:slug" element={<PublicCardPage />} />
     <Route path="*" element={<NotFoundPage />} />
   </Routes>
 }

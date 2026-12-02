@@ -8,7 +8,7 @@ Card editors support Light, Dark, and Liquid Glass appearances, Standard or Larg
 
 1. Create a Supabase project.
 2. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from **Project Settings → API**. The anon/publishable key is intended for browser use; never put a service-role key in this project.
-3. Run the migrations in order in the Supabase SQL Editor: `supabase/migrations/202610250001_initial_schema.sql`, `supabase/migrations/202610270001_add_showcase_images.sql`, `supabase/migrations/202611290001_self_service_cards.sql`, then `supabase/migrations/202612020001_customer_card_lifecycle.sql`.
+3. Run the migrations in order in the Supabase SQL Editor: `supabase/migrations/202610250001_initial_schema.sql`, `supabase/migrations/202610270001_add_showcase_images.sql`, `supabase/migrations/202611290001_self_service_cards.sql`, `supabase/migrations/202612020001_customer_card_lifecycle.sql`, then `supabase/migrations/202612020002_public_customer_portal_separation.sql`.
 4. In Supabase **Authentication → Providers**, enable Email sign-ups for customer activation. In **Authentication → Users**, create the first administrator with a strong password.
 5. In the SQL Editor, grant that account the administrator role:
 
@@ -32,13 +32,14 @@ Card editors support Light, Dark, and Liquid Glass appearances, Standard or Larg
 - Admin pages require both a Supabase session and membership in `public.admin_users`. Database row-level security enforces administrator access to management, analytics, and NFC data.
 - To create a customer-claimable card, open **Card inventory** and choose **Create unclaimed card**. Do not use **Create admin-managed card** for this workflow. The new card starts as `self-service` / `unclaimed`; copy its one-time activation code from the result dialog and share it separately from the permanent public URL. The code cannot be retrieved after closing the dialog.
 - Self-service activation codes use eight unambiguous uppercase letters/numbers displayed as `ABCD-7K9M`. Admins can view a code's status and reissue it while a card is still unclaimed; reissuing revokes the prior code. Five failed attempts for the same account/card pair trigger a 15-minute lockout.
-- The permanent `/card/<slug>` URL is generated from the default card name and is immutable for self-service cards. Customers change the display name in the customer editor without changing their NFC/QR URL.
-- Customers sign in at `/account/login` and manage cards from `/my-card`. Their editor reuses the established profile editor but uses a separate customer navigation shell; database policies restrict reads, updates, and media uploads to owned cards.
+- The permanent public URL is generated as `/<slug>` and is immutable for self-service cards. Previously programmed `/card/<slug>` links remain available. Customers change the display name in the customer editor without changing their NFC/QR URL.
+- Customers sign in at `/login` (also available at `/account/login`) and manage cards from `/my-card`. The dashboard's **Edit My Card** action opens the existing editor; `/my-card/edit` resolves automatically when the account owns exactly one card. Account settings are available at `/account/settings`.
+- Public profiles are served by a restricted database function that returns only published, active profile fields. Anonymous users cannot query customer card rows directly. Authenticated customers can read and update only their own cards; administrators retain full management access.
 - Customer activation requires Email sign-ups to be enabled in Supabase Auth. If email confirmation is on, customers must verify their address before signing in to finish activation.
 - Anonymous users can read only published digital cards. Profile media is stored in a private bucket and is signed only when an administrator or a published card is authorized to view it.
 - The profile view RPC records only the card, timestamp, and explicit `direct`, `qr`, or `nfc` attribution; it does not store visitor IP addresses or identities.
 - QR codes use each published card's actual deployment origin and URL. NFC tags are programmed separately with a compatible device; the site does not claim to write to hardware.
-- Configure a single-page-app fallback to `index.html` with the hosting provider so routes such as `/card/alex-santos` work on direct visits.
+- Configure a single-page-app fallback to `index.html` with the hosting provider so routes such as `/alex-santos` and existing `/card/alex-santos` links work on direct visits.
 - Configure Supabase Auth's allowed redirect URLs for the local and production origins before deployment.
 
 ## Available commands
