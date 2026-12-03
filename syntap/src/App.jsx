@@ -1,11 +1,54 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import {
+  siApplemusic, siBandcamp, siBehance, siBluesky, siCalendly, siDiscord, siDribbble,
+  siFacebook, siGithub, siInstagram, siKick, siLine, siMedium, siMessenger, siPinterest,
+  siReddit, siSignal, siSnapchat, siSoundcloud, siSpotify, siTelegram, siThreads, siTiktok,
+  siTumblr, siTwitch, siViber, siVimeo, siWhatsapp, siX, siYoutube, siWechat,
+} from 'simple-icons'
 import { isSupabaseConfigured, requireSupabase, setRememberSession, supabase } from './lib/supabase'
 import syntapLogo from './assets/syntap.png'
 import './App.css'
 
 const AuthContext = createContext(null)
-const SOCIAL_PLATFORMS = ['Facebook', 'Instagram', 'LinkedIn', 'TikTok', 'YouTube', 'X', 'GitHub', 'WhatsApp', 'Viber', 'Telegram', 'Messenger', 'Signal', 'Discord', 'WeChat', 'LINE', 'Slack', 'Skype', 'Behance', 'Dribbble', 'Calendly', 'Other']
+const SOCIAL_PLATFORMS = [
+  { name: 'Facebook', category: 'Popular networks', icon: siFacebook, hosts: ['facebook.com', 'fb.com'], route: (name) => `https://www.facebook.com/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Instagram', category: 'Popular networks', icon: siInstagram, hosts: ['instagram.com'], route: (name) => `https://www.instagram.com/${name}/`, parse: (url) => url.pathname.split('/').filter(Boolean)[0], validate: (name) => /^[A-Za-z0-9._]{1,30}$/.test(name) },
+  { name: 'TikTok', category: 'Popular networks', icon: siTiktok, hosts: ['tiktok.com'], route: (name) => `https://www.tiktok.com/@${name}`, parse: (url) => url.pathname.match(/^\/@([^/]+)/)?.[1], validate: (name) => /^[A-Za-z0-9._]{2,24}$/.test(name) },
+  { name: 'X', category: 'Popular networks', icon: siX, hosts: ['x.com', 'twitter.com'], route: (name) => `https://x.com/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0], validate: (name) => /^[A-Za-z0-9_]{1,15}$/.test(name) },
+  { name: 'Threads', category: 'Popular networks', icon: siThreads, hosts: ['threads.net'], route: (name) => `https://www.threads.net/@${name}`, parse: (url) => url.pathname.match(/^\/@([^/]+)/)?.[1] },
+  { name: 'Snapchat', category: 'Popular networks', icon: siSnapchat, hosts: ['snapchat.com'], route: (name) => `https://www.snapchat.com/add/${name}`, parse: (url) => url.pathname.match(/^\/add\/([^/]+)/)?.[1] },
+  { name: 'Pinterest', category: 'Popular networks', icon: siPinterest, hosts: ['pinterest.com'], route: (name) => `https://www.pinterest.com/${name}/`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Reddit', category: 'Popular networks', icon: siReddit, hosts: ['reddit.com'], route: (name) => `https://www.reddit.com/user/${name}/`, parse: (url) => url.pathname.match(/^\/user\/([^/]+)/i)?.[1] },
+  { name: 'Tumblr', category: 'Popular networks', icon: siTumblr, hosts: ['tumblr.com'], route: (name) => `https://${name}.tumblr.com`, parse: (url) => url.hostname.endsWith('.tumblr.com') ? url.hostname.slice(0, -'.tumblr.com'.length) : null },
+  { name: 'Bluesky', category: 'Popular networks', icon: siBluesky, hosts: ['bsky.app'], route: (name) => `https://bsky.app/profile/${name}`, parse: (url) => url.pathname.match(/^\/profile\/([^/]+)/)?.[1] },
+  { name: 'LinkedIn', category: 'Professional networks', icon: null, bootstrapIcon: 'linkedin', hosts: ['linkedin.com'], route: (name) => `https://www.linkedin.com/in/${name}/`, parse: (url) => url.pathname.match(/^\/(?:in|company)\/([^/]+)/i)?.[1] },
+  { name: 'GitHub', category: 'Professional networks', icon: siGithub, hosts: ['github.com'], route: (name) => `https://github.com/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Behance', category: 'Professional networks', icon: siBehance, hosts: ['behance.net'], route: (name) => `https://www.behance.net/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Dribbble', category: 'Professional networks', icon: siDribbble, hosts: ['dribbble.com'], route: (name) => `https://dribbble.com/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Medium', category: 'Professional networks', icon: siMedium, hosts: ['medium.com'], route: (name) => `https://medium.com/@${name}`, parse: (url) => url.pathname.match(/^\/@([^/]+)/)?.[1] },
+  { name: 'WhatsApp', category: 'Messaging and communities', icon: siWhatsapp, hosts: ['wa.me', 'whatsapp.com'], route: (name) => `https://wa.me/${name.replace(/\D/g, '')}`, parse: (url) => url.hostname === 'wa.me' ? url.pathname.split('/').filter(Boolean)[0] : null, validate: (name) => /^\+?[\d\s().-]{7,24}$/.test(name) },
+  { name: 'Telegram', category: 'Messaging and communities', icon: siTelegram, hosts: ['t.me', 'telegram.me'], route: (name) => `https://t.me/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Viber', category: 'Messaging and communities', icon: siViber, hosts: ['vb.me', 'invite.viber.com'], urlOnly: true, example: 'https://vb.me/your-invite', hint: 'Viber links need an invite or profile URL.' },
+  { name: 'Messenger', category: 'Messaging and communities', icon: siMessenger, hosts: ['m.me'], route: (name) => `https://m.me/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Discord', category: 'Messaging and communities', icon: siDiscord, hosts: ['discord.gg', 'discord.com'], urlOnly: true, example: 'https://discord.gg/invite-code', hint: 'Use a Discord invite URL.' },
+  { name: 'LINE', category: 'Messaging and communities', icon: siLine, hosts: ['line.me'], route: (name) => `https://line.me/ti/p/~${name}`, parse: (url) => url.pathname.match(/\/ti\/p\/~?([^/]+)/)?.[1] },
+  { name: 'Signal', category: 'Messaging and communities', icon: siSignal, hosts: ['signal.me'], urlOnly: true, example: 'https://signal.me/#p/+15551234567', hint: 'Signal share links require a full signal.me URL.' },
+  { name: 'Slack', category: 'Messaging and communities', icon: null, bootstrapIcon: 'slack', hosts: ['slack.com'], urlOnly: true, example: 'https://workspace.slack.com/team/member', hint: 'Slack profile links are workspace-specific.' },
+  { name: 'Skype', category: 'Messaging and communities', icon: null, bootstrapIcon: 'skype', hosts: ['skype.com'], urlOnly: true, example: 'https://join.skype.com/invite-code', hint: 'Use a Skype invite or profile URL.' },
+  { name: 'WeChat', category: 'Messaging and communities', icon: siWechat, hosts: ['wechat.com'], urlOnly: true, example: 'https://u.wechat.com/profile-link', hint: 'WeChat profile links require the full shared URL.' },
+  { name: 'YouTube', category: 'Music, video, and content', icon: siYoutube, hosts: ['youtube.com', 'youtu.be'], route: (name) => `https://www.youtube.com/@${name}`, parse: (url) => url.pathname.match(/^\/@([^/]+)/)?.[1] },
+  { name: 'Spotify', category: 'Music, video, and content', icon: siSpotify, hosts: ['open.spotify.com'], route: (name) => `https://open.spotify.com/user/${name}`, parse: (url) => url.pathname.match(/^\/user\/([^/]+)/)?.[1], example: 'Spotify user ID or profile URL' },
+  { name: 'SoundCloud', category: 'Music, video, and content', icon: siSoundcloud, hosts: ['soundcloud.com'], route: (name) => `https://soundcloud.com/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Twitch', category: 'Music, video, and content', icon: siTwitch, hosts: ['twitch.tv'], route: (name) => `https://www.twitch.tv/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Vimeo', category: 'Music, video, and content', icon: siVimeo, hosts: ['vimeo.com'], route: (name) => `https://vimeo.com/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Apple Music', category: 'Music, video, and content', icon: siApplemusic, hosts: ['music.apple.com'], route: (name) => `https://music.apple.com/profile/${name}`, parse: (url) => url.pathname.match(/^\/profile\/([^/]+)/)?.[1], example: 'Apple Music profile ID or URL' },
+  { name: 'Bandcamp', category: 'Music, video, and content', icon: siBandcamp, hosts: ['bandcamp.com'], route: (name) => `https://${name}.bandcamp.com`, parse: (url) => url.hostname.endsWith('.bandcamp.com') ? url.hostname.slice(0, -'.bandcamp.com'.length) : null },
+  { name: 'Kick', category: 'Music, video, and content', icon: siKick, hosts: ['kick.com'], route: (name) => `https://kick.com/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Calendly', category: 'Other platforms', icon: siCalendly, hosts: ['calendly.com'], route: (name) => `https://calendly.com/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
+  { name: 'Other', category: 'Other platforms', icon: null, bootstrapIcon: 'link', urlOnly: true, example: 'https://example.com/your-profile', hint: 'Enter the complete public profile URL.' },
+]
 const RESERVED_PUBLIC_SLUGS = new Set(['login', 'register', 'my-card', 'account', 'admin', 'privacy', 'terms'])
 const publicCardPath = (slug) => RESERVED_PUBLIC_SLUGS.has(slug) ? `/card/${slug}` : `/${slug}`
 const publicCardUrl = (slug) => `${window.location.origin}${publicCardPath(slug)}`
@@ -21,6 +64,7 @@ const DEFAULT_THEME_SETTINGS = {
   alignment: 'center',
   button_layout: 'default',
   profile_layout: 'large-profile',
+  social_color_mode: 'brand',
 }
 const EMPTY_CARD = {
   full_name: '', job_title: '', company: '', bio: '', slug: '', profile_image: '',
@@ -49,6 +93,81 @@ function normalizeShowcaseItems(items, images = []) {
 
 function showcaseImagePaths(items) {
   return items.map(({ image }) => image)
+}
+
+function cardDisplayName(card) {
+  return String(card?.full_name || '').trim() || 'Untitled profile'
+}
+
+function socialPlatformConfig(platform) {
+  const key = String(platform || '').trim().toLowerCase()
+  const canonicalName = key === 'twitter' ? 'x' : key === 'line' ? 'line' : key
+  return SOCIAL_PLATFORMS.find((item) => item.name.toLowerCase() === canonicalName)
+}
+
+function socialPlatformName(platform) {
+  return socialPlatformConfig(platform)?.name || String(platform || '').trim()
+}
+
+function normalizeSocialUrl(value, platform) {
+  const raw = String(value || '').trim()
+  const directUrl = safeWebUrl(raw)
+  if (directUrl) return directUrl
+  const config = socialPlatformConfig(platform)
+  if (!raw || !/^[\w.-]+(?:\.[\w.-]+)+(?:\/|$)/.test(raw)) return null
+  const candidate = safeWebUrl(`https://${raw}`)
+  if (!candidate) return null
+  if (!config?.hosts?.length) return candidate
+  const hostname = new URL(candidate).hostname.toLowerCase()
+  return config.hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`)) ? candidate : null
+}
+
+function resolveSocialUrl(platform, value) {
+  const raw = String(value || '').trim()
+  if (!raw) return null
+  const url = normalizeSocialUrl(raw, platform)
+  if (url) return url
+  const config = socialPlatformConfig(platform)
+  if (!config?.route || config.urlOnly) return null
+  const username = raw.replace(/^@/, '')
+  if (!/^[\p{L}\p{N}._-]{1,100}$/u.test(username) || (config.validate && !config.validate(username))) return null
+  return config.route(encodeURIComponent(username))
+}
+
+function socialInputValue(platform, value) {
+  const raw = String(value || '')
+  const config = socialPlatformConfig(platform)
+  const url = normalizeSocialUrl(raw, platform)
+  if (!url || !config?.parse) return raw
+  const parsedUrl = new URL(url)
+  const hostname = parsedUrl.hostname.toLowerCase()
+  if (!config.hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`))) return raw
+  const username = config.parse(parsedUrl)
+  if (!username) return raw
+  try {
+    return decodeURIComponent(username).replace(/^@/, '')
+  } catch {
+    return username.replace(/^@/, '')
+  }
+}
+
+function SocialBrandIcon({ platform, size = 18 }) {
+  const config = socialPlatformConfig(platform)
+  if (config?.icon) {
+    return <svg className="social-brand-logo" viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={config.icon.path} /></svg>
+  }
+  return <Icon name={config?.bootstrapIcon || 'link'} size={size} />
+}
+
+function socialBrand(platform) {
+  const config = socialPlatformConfig(platform)
+  const bootstrapColors = { LinkedIn: '#0a66c2', Slack: '#611f69', Skype: '#00aff0', Other: '#555555' }
+  const darkColors = { TikTok: '#ffffff', X: '#ffffff', GitHub: '#ffffff', Threads: '#ffffff', Tumblr: '#ffffff', Medium: '#ffffff' }
+  return {
+    ...config,
+    color: config?.icon ? `#${config.icon.hex}` : bootstrapColors[config?.name] || '#555555',
+    darkColor: darkColors[config?.name],
+  }
 }
 
 function AuthProvider({ children }) {
@@ -166,8 +285,10 @@ function PublicCover({ path, alt, onLoad, onError, signedUrl }) {
 
 function PublicProfilePhoto({ path, name, signedUrl }) {
   const [failed, setFailed] = useState(false)
+  const displayName = String(name || '').trim()
+  if ((!path || failed) && !displayName) return null
   return <div className="public-profile-photo">
-    {path && !failed ? <MediaImage path={path} alt={`${name} profile`} onError={() => setFailed(true)} signedUrl={signedUrl} /> : <span>{name.trim().slice(0, 1).toUpperCase() || '?'}</span>}
+    {path && !failed ? <MediaImage path={path} alt={`${displayName || 'Profile'} photo`} onError={() => setFailed(true)} signedUrl={signedUrl} /> : <span>{displayName.slice(0, 1).toUpperCase()}</span>}
   </div>
 }
 
@@ -865,8 +986,8 @@ function CustomerCardPanel({ card }) {
   }
   return <section className="panel customer-card-panel" style={{ padding: 18 }}>
     <div className="customer-card-identity">
-      {card.profile_image ? <MediaImage className="customer-card-photo" path={card.profile_image} alt="" /> : <span className="customer-card-photo-fallback">{card.full_name?.slice(0, 1) || '?'}</span>}
-      <div><h2>{card.full_name}</h2><span className={`status-badge status-${card.status === 'published' ? 'published' : 'draft'}`}>{card.status === 'published' ? 'Published' : 'Draft'}</span><span className="status-badge status-draft">{card.inventory_status?.replace('_', ' ')}</span></div>
+      {card.profile_image ? <MediaImage className="customer-card-photo" path={card.profile_image} alt="" /> : <span className="customer-card-photo-fallback">{cardDisplayName(card).slice(0, 1)}</span>}
+      <div><h2>{cardDisplayName(card)}</h2><span className={`status-badge status-${card.status === 'published' ? 'published' : 'draft'}`}>{card.status === 'published' ? 'Published' : 'Draft'}</span><span className="status-badge status-draft">{card.inventory_status?.replace('_', ' ')}</span></div>
     </div>
     <p className="form-hint">Permanent link: {publicCardPath(card.slug)}</p>
     <div className="row-actions" style={{ marginTop: 16 }}>
@@ -878,7 +999,7 @@ function CustomerCardPanel({ card }) {
       }}>Copy URL</button>
       <button type="button" className="button button-outline" onClick={downloadQr}>Download QR</button>
     </div>
-    {qrUrl && <div className="customer-qr-preview"><img src={qrUrl} alt={`QR code for ${card.full_name}`} /></div>}
+    {qrUrl && <div className="customer-qr-preview"><img src={qrUrl} alt={`QR code for ${cardDisplayName(card)}`} /></div>}
     {error && <p className="form-error" role="alert">{error}</p>}
   </section>
 }
@@ -1201,10 +1322,10 @@ function CardsPage() {
     }
   }
   const filtered = cards.filter((card) => {
-    const text = `${card.full_name} ${card.company} ${card.slug}`.toLowerCase()
+    const text = `${cardDisplayName(card)} ${card.company || ''} ${card.slug}`.toLowerCase()
     return text.includes(query.toLowerCase()) && (status === 'all' || card.status === status)
   }).sort((a, b) => sort === 'full_name'
-    ? a.full_name.localeCompare(b.full_name)
+    ? cardDisplayName(a).localeCompare(cardDisplayName(b))
     : String(b[sort] || '').localeCompare(String(a[sort] || '')))
 
   async function updateStatus(card, nextStatus) {
@@ -1236,7 +1357,7 @@ function CardsPage() {
       copy[field] = targetPath
     }
     const slug = `${card.slug}-copy`
-    const { error: insertError } = await requireSupabase().from('digital_cards').insert({ ...copy, slug, full_name: `${card.full_name} (copy)`, status: 'draft' })
+    const { error: insertError } = await requireSupabase().from('digital_cards').insert({ ...copy, slug, full_name: `${cardDisplayName(card)} (copy)`, status: 'draft' })
     if (insertError) {
       if (copiedImages.length) {
         const { error: cleanupError } = await requireSupabase().storage.from('card-media').remove(copiedImages)
@@ -1250,7 +1371,7 @@ function CardsPage() {
     }
   }
   async function remove(card) {
-    if (!window.confirm(`Delete ${card.full_name}'s card? This action cannot be undone.`)) return
+    if (!window.confirm(`Delete ${cardDisplayName(card)}'s card? This action cannot be undone.`)) return
     const { error: deleteError } = await requireSupabase().from('digital_cards').delete().eq('id', card.id)
     if (deleteError) window.alert(`Could not delete card: ${deleteError.message}`)
     else {
@@ -1379,6 +1500,7 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         const normalized = {
           ...EMPTY_CARD,
           ...data,
+          full_name: String(data.full_name || ''),
           theme_settings: normalizedCardThemeSettings(data.theme_settings),
           section_settings: { ...DEFAULT_SECTIONS, ...data.section_settings },
           social_links: data.social_links || [],
@@ -1394,6 +1516,7 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
           const restored = {
             ...normalized,
             ...draft.card,
+            full_name: String(draft.card.full_name || ''),
             theme_settings: normalizedCardThemeSettings(draft.card.theme_settings),
             section_settings: { ...DEFAULT_SECTIONS, ...draft.card.section_settings },
             social_links: Array.isArray(draft.card.social_links) ? draft.card.social_links : [],
@@ -1416,6 +1539,7 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
           const restored = {
             ...initial,
             ...draft.card,
+            full_name: String(draft.card.full_name || ''),
             theme_settings: normalizedCardThemeSettings(draft.card.theme_settings),
             section_settings: { ...DEFAULT_SECTIONS, ...draft.card.section_settings },
             social_links: Array.isArray(draft.card.social_links) ? draft.card.social_links : [],
@@ -1687,15 +1811,8 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
     setSuccess('')
     const slug = customerMode ? (savedCard.current?.slug || card.slug) : fieldSlug(card.slug)
     try {
-      if (!card.full_name.trim()) {
-        setError('Add a full name before saving.')
-        return
-      }
-      if (!card.phone.trim()) {
-        setError('Add a phone number before saving.')
-        return
-      }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(card.email.trim())) {
+      const email = String(card.email || '').trim()
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         setError('Enter a valid email address before saving.')
         return
       }
@@ -1711,6 +1828,16 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         setError('Enter a valid Google Maps link, such as https://maps.google.com/...')
         return
       }
+      const socialLinks = []
+      for (const social of card.social_links) {
+        const url = String(social.url || '').trim()
+        if (!url) continue
+        if (!resolveSocialUrl(social.platform, url)) {
+          setError(`Enter a valid ${socialPlatformName(social.platform) || 'social'} username or profile URL.`)
+          return
+        }
+        socialLinks.push({ ...social, platform: socialPlatformName(social.platform), url })
+      }
       const { data: existingSlug, error: slugError } = await requireSupabase().from('digital_cards').select('id').eq('slug', slug).maybeSingle()
       if (slugError) {
         setError(slugError.message)
@@ -1722,15 +1849,15 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
       }
       const showcaseItems = normalizeShowcaseItems(card.showcase_items, card.showcase_images)
       const editablePayload = {
-        full_name: card.full_name.trim(),
+        full_name: String(card.full_name || '').trim(),
         job_title: card.job_title,
         company: card.company,
         bio: card.bio,
         profile_image: card.profile_image,
         company_logo: card.company_logo,
         cover_image: card.cover_image,
-        phone: card.phone.trim(),
-        email: card.email.trim(),
+        phone: String(card.phone || '').trim(),
+        email,
         whatsapp: card.whatsapp,
         website: card.website,
         address: card.address,
@@ -1738,7 +1865,7 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         booking_url: card.booking_url,
         theme_settings: normalizedCardThemeSettings(card.theme_settings),
         section_settings: card.section_settings,
-        social_links: card.social_links,
+        social_links: socialLinks,
         showcase_images: showcaseImagePaths(showcaseItems),
         showcase_items: showcaseItems,
         slug,
@@ -1826,8 +1953,19 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
     savedDraftState.current = JSON.stringify({ card: restored, slugTouched: slugWasTouched })
     setSuccess('Unfinished changes were discarded.')
   }
-  const addSocial = () => setCard((current) => ({ ...current, social_links: [...current.social_links, { platform: 'LinkedIn', url: '', label: '' }] }))
-  const updateSocial = (index, key, value) => setCard((current) => ({ ...current, social_links: current.social_links.map((item, i) => i === index ? { ...item, [key]: value } : item) }))
+  const addSocial = () => setCard((current) => {
+    const platform = SOCIAL_PLATFORMS.find((item) => !current.social_links.some((social) => socialPlatformName(social.platform) === item.name))
+    return platform
+      ? { ...current, social_links: [...current.social_links, { platform: platform.name, url: '', label: '' }] }
+      : current
+  })
+  const updateSocial = (index, key, value) => setCard((current) => {
+    if (key === 'platform' && current.social_links.some((social, socialIndex) => (
+      socialIndex !== index && socialPlatformName(social.platform) === value
+    ))) return current
+    return { ...current, social_links: current.social_links.map((item, socialIndex) => socialIndex === index ? { ...item, [key]: value } : item) }
+  })
+  const canAddSocial = SOCIAL_PLATFORMS.some((platform) => !card.social_links.some((social) => socialPlatformName(social.platform) === platform.name))
   const publicUrl = publicCardUrl(fieldSlug(card.slug || 'your-name'))
   const editorTheme = normalizedTheme(card.theme_settings.theme)
   const imageFields = [
@@ -1841,14 +1979,45 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
       <fieldset className="editor-fieldset" disabled={busy}>
       <div className="editor-main">
         <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">01</span><div><h2>Profile and About</h2><p>Introduce the person behind this profile and add its business location.</p></div></div>
-          <div className="field-grid"><label className="field-full">Full name *<input value={card.full_name} onChange={(event) => update('full_name', event.target.value)} required maxLength="120" placeholder="e.g. Alex Santos" /></label><label>Professional title <small className="optional-label">(Optional)</small><input value={card.job_title} onChange={(event) => update('job_title', event.target.value)} maxLength="120" placeholder="e.g. Creative Director" /></label><label>Company or organization <small className="optional-label">(Optional)</small><input value={card.company} onChange={(event) => update('company', event.target.value)} maxLength="120" placeholder="e.g. Northstar Studio" /></label><label className="field-full">About / description <small className="optional-label">(Optional)</small><textarea rows="4" maxLength="600" value={card.bio} onChange={(event) => update('bio', event.target.value)} placeholder="A few words about what you do and what matters to you." /></label><label className="field-full">Business location <small className="optional-label">(Optional)</small><input value={card.address} onChange={(event) => update('address', event.target.value)} placeholder="Street, city, country" /></label><label className="field-full">Google Maps link <small className="optional-label">(Optional)</small><input type="url" value={card.map_url} onChange={(event) => update('map_url', event.target.value)} placeholder="https://maps.google.com/..." /></label></div>
+          <div className="field-grid">
+            <label className="field-full">Full name <small className="optional-label">(Optional)</small><input value={card.full_name} onChange={(event) => update('full_name', event.target.value)} maxLength="120" placeholder="e.g. Alex Santos" /></label>
+            <label>Professional title <small className="optional-label">(Optional)</small><input value={card.job_title} onChange={(event) => update('job_title', event.target.value)} maxLength="120" placeholder="e.g. Creative Director" /></label>
+            <label>Company or organization <small className="optional-label">(Optional)</small><input value={card.company} onChange={(event) => update('company', event.target.value)} maxLength="120" placeholder="e.g. Northstar Studio" /></label>
+            <label className="field-full">About / description <small className="optional-label">(Optional)</small><textarea rows="4" maxLength="600" value={card.bio} onChange={(event) => update('bio', event.target.value)} placeholder="A few words about what you do and what matters to you." /></label>
+            <label className="field-full">Business location <small className="optional-label">(Optional)</small><input value={card.address} onChange={(event) => update('address', event.target.value)} placeholder="Street, city, country" /></label>
+            <label className="field-full">Google Maps link <small className="optional-label">(Optional)</small><input type="url" value={card.map_url} onChange={(event) => update('map_url', event.target.value)} placeholder="https://maps.google.com/..." /></label>
+          </div>
           <div className="upload-grid">{imageFields.map(([field, label]) => <div className="upload-field" key={field}><span>{label}</span><label className={`upload-box${card[field] ? ' has-image' : ''}`}>{card[field] ? <MediaImage path={card[field]} alt={`${label} preview`} /> : <><b><Icon name="plus" size={17} /></b><small>Upload and crop</small></>}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => uploadImage(event, field)} /></label>{card[field] && <div className="image-actions"><button type="button" className="text-action" disabled={busy} onClick={() => recropImage(field)}>Recrop</button><button type="button" className="text-action danger-action upload-remove" disabled={busy} onClick={() => removeImage(field)}>Remove image</button></div>}</div>)}</div>
         </section>
         <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">02</span><div><h2>Contact information</h2><p>Only the contact actions with details will appear on the public profile.</p></div></div>
-          <div className="field-grid"><label>Phone number *<input type="tel" value={card.phone} onChange={(event) => update('phone', event.target.value)} required placeholder="+1 555 000 0000" /></label><label>Email address *<input type="email" value={card.email} onChange={(event) => update('email', event.target.value)} required placeholder="hello@example.com" /></label><label>WhatsApp number <small className="optional-label">(Optional)</small><input type="tel" value={card.whatsapp} onChange={(event) => update('whatsapp', event.target.value)} placeholder="Include country code" /></label><label>Website <small className="optional-label">(Optional)</small><input type="url" value={card.website} onChange={(event) => update('website', event.target.value)} placeholder="https://example.com" /></label><label className="field-full">Booking or appointment URL <small className="optional-label">(Optional)</small><input type="url" value={card.booking_url} onChange={(event) => update('booking_url', event.target.value)} placeholder="https://..." /></label></div>
+          <div className="field-grid">
+            <label>Phone number <small className="optional-label">(Optional)</small><input type="tel" value={card.phone} onChange={(event) => update('phone', event.target.value)} placeholder="+1 555 000 0000" /></label>
+            <label>Email address <small className="optional-label">(Optional)</small><input type="email" value={card.email} onChange={(event) => update('email', event.target.value)} placeholder="hello@example.com" /></label>
+            <label>WhatsApp number <small className="optional-label">(Optional)</small><input type="tel" value={card.whatsapp} onChange={(event) => update('whatsapp', event.target.value)} placeholder="Include country code" /></label>
+            <label>Website <small className="optional-label">(Optional)</small><input type="url" value={card.website} onChange={(event) => update('website', event.target.value)} placeholder="https://example.com" /></label>
+            <label className="field-full">Booking or appointment URL <small className="optional-label">(Optional)</small><input type="url" value={card.booking_url} onChange={(event) => update('booking_url', event.target.value)} placeholder="https://..." /></label>
+          </div>
         </section>
-        <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">03</span><div><h2>Social profiles</h2><p>Enter each platform’s complete destination URL; messaging links are not guessed from usernames.</p></div><button type="button" className="button button-outline button-small" onClick={addSocial}><Icon name="plus" size={15} /> Add link</button></div>
-          {card.social_links.length === 0 ? <p className="form-hint">No social links added yet.</p> : card.social_links.map((social, index) => <div className="social-row" key={`${index}-${social.platform}`}><select value={social.platform} onChange={(event) => updateSocial(index, 'platform', event.target.value)} aria-label="Social platform">{SOCIAL_PLATFORMS.map((platform) => <option key={platform}>{platform}</option>)}</select><input type="url" value={social.url} onChange={(event) => updateSocial(index, 'url', event.target.value)} placeholder={`${social.platform} URL (Optional)`} aria-label={`${social.platform} profile URL (Optional)`} /><input value={social.label || ''} onChange={(event) => updateSocial(index, 'label', event.target.value)} placeholder="Display label (optional)" aria-label="Social display label" /><button type="button" className="remove-link" aria-label="Remove social link" onClick={() => setCard((current) => ({ ...current, social_links: current.social_links.filter((_, i) => i !== index) }))}><Icon name="close" size={14} /></button></div>)}
+        <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">03</span><div><h2>Social profiles</h2><p>Add usernames or paste a profile URL. SynTap creates the public link for supported platforms.</p></div><button type="button" className="button button-outline button-small" disabled={!canAddSocial} onClick={addSocial}><Icon name="plus" size={15} /> Add platform</button></div>
+          {card.social_links.length === 0 ? <p className="form-hint">No social profiles added yet.</p> : card.social_links.map((social, index) => {
+            const platformName = socialPlatformName(social.platform)
+            const platform = socialPlatformConfig(platformName)
+            return <div className="social-row" key={`${index}-${social.platform}`}>
+              <span className="social-platform-logo" aria-hidden="true"><SocialBrandIcon platform={platformName} size={20} /></span>
+              <select value={platformName} onChange={(event) => updateSocial(index, 'platform', event.target.value)} aria-label="Social platform">
+                {!platform && <option value={platformName}>{platformName}</option>}
+                {['Popular networks', 'Professional networks', 'Messaging and communities', 'Music, video, and content', 'Other platforms'].map((category) => <optgroup label={category} key={category}>
+                  {SOCIAL_PLATFORMS.filter((item) => item.category === category).map((item) => <option key={item.name} value={item.name} disabled={card.social_links.some((link, linkIndex) => linkIndex !== index && socialPlatformName(link.platform) === item.name)}>{item.name}</option>)}
+                </optgroup>)}
+              </select>
+              <div className="social-input-field">
+                <input type="text" value={socialInputValue(platformName, social.url)} onChange={(event) => updateSocial(index, 'url', event.target.value)} maxLength="300" placeholder={platform?.example || `${platformName} username or profile URL`} aria-label={`${platformName} username or profile URL`} autoCapitalize="none" autoCorrect="off" spellCheck="false" />
+                <small>{platform?.hint || 'Enter a username or profile URL. You can include an @ prefix.'}</small>
+              </div>
+              <input value={social.label || ''} onChange={(event) => updateSocial(index, 'label', event.target.value)} maxLength="60" placeholder="Button label (optional)" aria-label="Social button label (optional)" />
+              <button type="button" className="remove-link" aria-label={`Remove ${platformName} profile`} onClick={() => setCard((current) => ({ ...current, social_links: current.social_links.filter((_, linkIndex) => linkIndex !== index) }))}><Icon name="close" size={14} /></button>
+            </div>
+          })}
         </section>
         <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">04</span><div><h2>Showcase <small className="optional-label">(Optional)</small></h2><p>Add up to six photos to highlight your work or business.</p></div></div>
           <p className="form-hint">{card.showcase_items.length} of 6 photos</p>
@@ -1881,6 +2050,19 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
           <div className="editor-section-heading"><span className="editor-section-icon">08</span><div><h2>Accent Color</h2><p>Pick a warm accent; text contrast adjusts for readability.</p></div></div>
           <label className="accent-color-control">Accent color<input type="color" value={card.theme_settings.primary} onChange={(event) => updateTheme('primary', event.target.value)} /></label>
         </section>
+        <section className="panel editor-panel appearance-editor">
+          <div className="editor-section-heading"><span className="editor-section-icon">09</span><div><h2>Social Button Colors</h2><p>Choose whether social buttons use your profile accent or platform branding.</p></div></div>
+          <div className="social-color-mode-options" role="radiogroup" aria-label="Social media button color mode">
+            <label className={card.theme_settings.social_color_mode === 'accent' ? 'selected' : ''}>
+              <input type="radio" name="social-color-mode" value="accent" checked={card.theme_settings.social_color_mode === 'accent'} onChange={() => updateTheme('social_color_mode', 'accent')} />
+              <span><strong>Profile accent color</strong><small>Use your selected accent across social buttons.</small></span>
+            </label>
+            <label className={card.theme_settings.social_color_mode === 'brand' ? 'selected' : ''}>
+              <input type="radio" name="social-color-mode" value="brand" checked={card.theme_settings.social_color_mode === 'brand'} onChange={() => updateTheme('social_color_mode', 'brand')} />
+              <span><strong>Official brand colors</strong><small>Use each platform’s recognizable colors.</small></span>
+            </label>
+          </div>
+        </section>
         <section className="panel live-preview-panel">
           <div className="editor-section-heading"><span className="editor-section-icon"><Icon name="external" size={14} /></span><div><h2>Live preview</h2><p>Matches the public card and updates as you edit.</p></div></div>
           <div className="editor-live-preview"><PublicCardRender card={card} preview /></div>
@@ -1888,16 +2070,18 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
       </aside>
       </fieldset>
     </form>
-    <section className="publish-card editor-publish-actions"><span className="publish-dot" /><strong>{card.status === 'published' ? 'Published profile' : 'Saved as draft'}</strong><p>{card.status === 'published' ? 'Your card is publicly available at its permanent URL.' : 'Only published cards can be viewed by visitors.'}</p><div className="editor-publish-buttons"><button type="button" className="button button-yellow full-button" disabled={busy || !card.full_name} onClick={(event) => save(event, true)}>{busy ? 'Saving…' : card.status === 'published' ? 'Save and publish' : 'Publish profile'} <Icon name="arrow" size={16} /></button><button type="submit" form="card-editor-form" className="button button-outline full-button" disabled={busy}>{busy ? 'Saving…' : 'Save draft'}</button>{customerMode && card.status === 'published' && <button type="button" className="button button-outline full-button" disabled={busy} onClick={(event) => save(event, false, true)}>Unpublish card</button>}<button type="button" className="text-action danger-action discard-draft" disabled={busy} onClick={discardDraft}>Discard unsaved changes</button></div><small className="draft-storage-note">Text and uploaded image references are saved in this browser session. If an image upload has not completed, select it again after a reload.</small></section>
+    <section className="publish-card editor-publish-actions"><span className="publish-dot" /><strong>{card.status === 'published' ? 'Published profile' : 'Saved as draft'}</strong><p>{card.status === 'published' ? 'Your card is publicly available at its permanent URL.' : 'Only published cards can be viewed by visitors.'}</p><div className="editor-publish-buttons"><button type="button" className="button button-yellow full-button" disabled={busy} onClick={(event) => save(event, true)}>{busy ? 'Saving…' : card.status === 'published' ? 'Save and publish' : 'Publish profile'} <Icon name="arrow" size={16} /></button><button type="submit" form="card-editor-form" className="button button-outline full-button" disabled={busy}>{busy ? 'Saving…' : 'Save draft'}</button>{customerMode && card.status === 'published' && <button type="button" className="button button-outline full-button" disabled={busy} onClick={(event) => save(event, false, true)}>Unpublish card</button>}<button type="button" className="text-action danger-action discard-draft" disabled={busy} onClick={discardDraft}>Discard unsaved changes</button></div><small className="draft-storage-note">Text and uploaded image references are saved in this browser session. If an image upload has not completed, select it again after a reload.</small></section>
     {crop && <ImageCropDialog file={crop.file} field={crop.field} onCancel={() => setCrop(null)} onApply={(file) => applyCroppedImage(file, crop.field)} />}
   </>
 }
 
 async function makeVcard(card) {
   const escape = (value = '') => String(value).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;')
-  const family = card.full_name?.split(' ').slice(-1)[0] || ''
-  const given = card.full_name?.split(' ').slice(0, -1).join(' ') || ''
-  const lines = ['BEGIN:VCARD', 'VERSION:3.0', `N:${escape(family)};${escape(given)};;;`, `FN:${escape(card.full_name)}`]
+  const fullName = String(card.full_name || '').trim()
+  const family = fullName.split(' ').slice(-1)[0] || ''
+  const given = fullName.split(' ').slice(0, -1).join(' ')
+  const lines = ['BEGIN:VCARD', 'VERSION:3.0']
+  if (fullName) lines.push(`N:${escape(family)};${escape(given)};;;`, `FN:${escape(fullName)}`)
   if (card.company) lines.push(`ORG:${escape(card.company)}`)
   if (card.job_title) lines.push(`TITLE:${escape(card.job_title)}`)
   if (card.phone) lines.push(`TEL;TYPE=CELL:${escape(card.phone)}`)
@@ -1992,45 +2176,64 @@ function normalizedCardThemeSettings(settings = {}) {
     alignment: settings.alignment === 'left' ? 'left' : 'center',
     button_layout: settings.button_layout === 'two-column' ? 'two-column' : 'default',
     profile_layout: settings.profile_layout === 'standard' ? 'standard' : 'large-profile',
+    social_color_mode: settings.social_color_mode === 'accent' ? 'accent' : 'brand',
   }
-}
-
-function socialBrand(platform) {
-  const brands = {
-    facebook: { icon: 'facebook', color: '#1877f2' },
-    instagram: { icon: 'instagram', color: '#c13584' },
-    linkedin: { icon: 'linkedin', color: '#0a66c2' },
-    tiktok: { icon: 'tiktok', color: '#111111', darkColor: '#ffffff' },
-    youtube: { icon: 'youtube', color: '#ff0000' },
-    x: { icon: 'twitter', color: '#111111', darkColor: '#ffffff' },
-    github: { icon: 'github', color: '#24292f', darkColor: '#ffffff' },
-    whatsapp: { icon: 'whatsapp', color: '#25d366' },
-    viber: { icon: 'link', color: '#7360f2' },
-    telegram: { icon: 'telegram', color: '#229ed9' },
-    messenger: { icon: 'messenger', color: '#0084ff' },
-    discord: { icon: 'discord', color: '#5865f2' },
-    wechat: { icon: 'wechat', color: '#07c160' },
-    line: { icon: 'line', color: '#06c755' },
-    slack: { icon: 'slack', color: '#611f69' },
-    skype: { icon: 'skype', color: '#00aff0' },
-    signal: { icon: 'signal', color: '#3a76f0' },
-    behance: { icon: 'behance', color: '#1769ff' },
-    dribbble: { icon: 'dribbble', color: '#ea4c89' },
-    calendly: { icon: 'calendar', color: '#006bff' },
-  }
-  return brands[String(platform || '').toLowerCase()] || { icon: 'link', color: '#555555' }
 }
 
 function ShowcaseGallery({ items, mediaUrls = {}, preview = false }) {
   const trackRef = useRef(null)
   const dragStart = useRef(null)
+  const lightboxSwipe = useRef(null)
+  const lightboxCloseRef = useRef(null)
+  const returnFocusRef = useRef(null)
   const galleryKey = items.map((item) => item.image).join('\u0000')
   const [selection, setSelection] = useState({ galleryKey, index: 0 })
+  const [lightboxSelection, setLightboxSelection] = useState(null)
   const activeIndex = selection.galleryKey === galleryKey ? selection.index : 0
+  const lightboxIndex = lightboxSelection?.galleryKey === galleryKey
+    ? Math.min(lightboxSelection.index, items.length - 1)
+    : -1
+  const lightboxOpen = lightboxIndex >= 0
+  const lightboxItem = lightboxIndex >= 0 ? items[lightboxIndex] : null
 
   useEffect(() => {
     if (trackRef.current) trackRef.current.scrollTo({ left: 0 })
   }, [galleryKey])
+
+  useEffect(() => {
+    if (!lightboxOpen) return undefined
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    lightboxCloseRef.current?.focus()
+    return () => {
+      document.body.style.overflow = previousOverflow
+      if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus()
+    }
+  }, [lightboxOpen])
+
+  useEffect(() => {
+    if (!lightboxOpen) return undefined
+    function navigateViewer(index) {
+      const nextIndex = Math.max(0, Math.min(items.length - 1, index))
+      setLightboxSelection({ galleryKey, index: nextIndex })
+      setSelection({ galleryKey, index: nextIndex })
+      trackRef.current?.scrollTo({ left: nextIndex * (trackRef.current?.clientWidth || 0), behavior: 'smooth' })
+    }
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setLightboxSelection(null)
+      } else if (event.key === 'ArrowLeft' && lightboxIndex > 0) {
+        event.preventDefault()
+        navigateViewer(lightboxIndex - 1)
+      } else if (event.key === 'ArrowRight' && lightboxIndex < items.length - 1) {
+        event.preventDefault()
+        navigateViewer(lightboxIndex + 1)
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [galleryKey, lightboxIndex, items.length, lightboxOpen])
 
   function setActiveIndex(index) {
     setSelection({ galleryKey, index })
@@ -2049,11 +2252,35 @@ function ShowcaseGallery({ items, mediaUrls = {}, preview = false }) {
     track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' })
   }
 
+  function openLightbox(index, event) {
+    returnFocusRef.current = event.currentTarget
+    setLightboxSelection({ galleryKey, index })
+  }
+
+  function goToLightbox(index) {
+    const nextIndex = Math.max(0, Math.min(items.length - 1, index))
+    setLightboxSelection({ galleryKey, index: nextIndex })
+    goTo(nextIndex)
+  }
+
+  function startLightboxSwipe(event) {
+    lightboxSwipe.current = { x: event.clientX, y: event.clientY }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function endLightboxSwipe(event) {
+    if (!lightboxSwipe.current) return
+    const horizontalDistance = event.clientX - lightboxSwipe.current.x
+    const verticalDistance = event.clientY - lightboxSwipe.current.y
+    lightboxSwipe.current = null
+    if (Math.abs(horizontalDistance) < 48 || Math.abs(horizontalDistance) < Math.abs(verticalDistance)) return
+    goToLightbox(lightboxIndex + (horizontalDistance < 0 ? 1 : -1))
+  }
+
   function startMouseDrag(event) {
     if (event.pointerType !== 'mouse' || event.button !== 0) return
     dragStart.current = { x: event.clientX, scrollLeft: event.currentTarget.scrollLeft }
     event.currentTarget.classList.add('dragging')
-    event.currentTarget.setPointerCapture(event.pointerId)
   }
 
   function moveMouseDrag(event) {
@@ -2078,9 +2305,12 @@ function ShowcaseGallery({ items, mediaUrls = {}, preview = false }) {
         onPointerMove={moveMouseDrag}
         onPointerUp={endMouseDrag}
         onPointerCancel={endMouseDrag}
+        onPointerLeave={endMouseDrag}
       >
         {items.map((item, index) => <figure className="public-showcase-slide" key={`${item.image}-${index}`} role="group" aria-roledescription="slide" aria-label={`Photo ${index + 1} of ${items.length}`}>
-          <MediaImage path={item.image} alt={item.title || `Showcase photo ${index + 1}`} signedUrl={mediaUrls[item.image]} draggable={false} />
+          <button type="button" className="public-showcase-photo-trigger" onClick={(event) => openLightbox(index, event)} aria-label={`View ${item.title.trim() || `showcase photo ${index + 1}`} larger`}>
+            <MediaImage path={item.image} alt="" signedUrl={mediaUrls[item.image]} draggable={false} />
+          </button>
           {(item.title.trim() || item.description.trim()) && <figcaption className="public-showcase-caption">
             {item.title.trim() && <strong>{item.title}</strong>}
             {item.description.trim() && <p>{item.description}</p>}
@@ -2095,6 +2325,20 @@ function ShowcaseGallery({ items, mediaUrls = {}, preview = false }) {
         </div>
       </>}
     </div>
+    {lightboxItem && createPortal(<div className="showcase-lightbox-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setLightboxSelection(null) }}>
+      <section className="showcase-lightbox" role="dialog" aria-modal="true" aria-label={`Showcase photo ${lightboxIndex + 1} of ${items.length}`}>
+        <button ref={lightboxCloseRef} type="button" className="showcase-lightbox-close" onClick={() => setLightboxSelection(null)} aria-label="Close image viewer"><Icon name="close" size={20} /></button>
+        {items.length > 1 && <button type="button" className="showcase-lightbox-arrow previous" onClick={() => goToLightbox(lightboxIndex - 1)} disabled={lightboxIndex === 0} aria-label="Previous showcase photo"><Icon name="leftArrow" size={22} /></button>}
+        <figure className="showcase-lightbox-figure" onPointerDown={startLightboxSwipe} onPointerUp={endLightboxSwipe} onPointerCancel={() => { lightboxSwipe.current = null }}>
+          <MediaImage path={lightboxItem.image} alt={lightboxItem.title.trim() || `Showcase photo ${lightboxIndex + 1}`} signedUrl={mediaUrls[lightboxItem.image]} draggable={false} />
+          {(lightboxItem.title.trim() || lightboxItem.description.trim()) && <figcaption className="showcase-lightbox-caption">
+            {lightboxItem.title.trim() && <strong>{lightboxItem.title}</strong>}
+            {lightboxItem.description.trim() && <p>{lightboxItem.description}</p>}
+          </figcaption>}
+        </figure>
+        {items.length > 1 && <button type="button" className="showcase-lightbox-arrow next" onClick={() => goToLightbox(lightboxIndex + 1)} disabled={lightboxIndex === items.length - 1} aria-label="Next showcase photo"><Icon name="arrow" size={22} /></button>}
+      </section>
+    </div>, document.body)}
   </section>
 }
 
@@ -2103,27 +2347,49 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
   const sections = { ...DEFAULT_SECTIONS, ...card.section_settings }
   const theme = normalizedCardThemeSettings(card.theme_settings || {})
   const themeName = normalizedTheme(theme.theme)
-  const fullName = card.full_name?.trim() || 'Your name'
-  const jobTitle = card.job_title?.trim()
-  const companyName = card.company?.trim()
-  const bio = card.bio?.trim()
-  const phone = card.phone?.trim()
-  const email = card.email?.trim()
+  const fullName = String(card.full_name || '').trim()
+  const jobTitle = String(card.job_title || '').trim()
+  const companyName = String(card.company || '').trim()
+  const bio = String(card.bio || '').trim()
+  const phone = String(card.phone || '').trim()
+  const email = String(card.email || '').trim()
   const website = safeWebUrl(card.website)
   const mapUrl = isGoogleMapsUrl(card.map_url)
     ? safeWebUrl(card.map_url)
-    : card.address?.trim() ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(card.address.trim())}` : null
-  const locationLabel = card.address?.trim() || ''
+    : String(card.address || '').trim() ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(String(card.address).trim())}` : null
+  const locationLabel = String(card.address || '').trim()
   const booking = safeWebUrl(card.booking_url)
-  const whatsapp = card.whatsapp?.replace(/\D/g, '')
+  const whatsapp = String(card.whatsapp || '').replace(/\D/g, '')
   const phoneNumber = phone?.replace(/[^\d+]/g, '')
-  const socials = (card.social_links || []).filter((item) => safeWebUrl(item.url))
+  const socials = (card.social_links || [])
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => {
+      const platform = socialPlatformName(item.platform)
+      return { ...item, platform, href: resolveSocialUrl(platform, item.url) }
+    })
+    .filter((item) => item.href)
   const showcaseItems = normalizeShowcaseItems(card.showcase_items, card.showcase_images)
   const buttonStyle = normalizedButtonStyle(theme.button_appearance)
   const buttonShape = theme.button_shape === 'pill' ? 'pill' : 'rounded'
   const largeProfile = theme.profile_layout === 'large-profile'
   const showCover = !largeProfile && Boolean(card.cover_image?.trim())
   const themeAccent = accessibleAccent(theme.primary || DEFAULT_THEME_SETTINGS.primary, themeName)
+  const hasVcardData = Boolean(fullName || companyName || jobTitle || phone || email || website || locationLabel)
+  const hasContactActions = hasVcardData
+    || (sections.contact && (phoneNumber || email || whatsapp || website))
+    || (sections.booking && booking)
+    || (sections.location && (locationLabel || mapUrl))
+  const hasSocialActions = sections.social && socials.length > 0
+  const profileActionCount = Number(hasVcardData)
+    + Number(Boolean(sections.contact && phoneNumber)) * 2
+    + Number(Boolean(sections.contact && email))
+    + Number(Boolean(sections.contact && whatsapp))
+    + Number(Boolean(sections.contact && website))
+    + Number(Boolean(sections.booking && booking))
+    + Number(Boolean(sections.location && (locationLabel || mapUrl)))
+    + (hasSocialActions ? socials.length : 0)
+  const twoColumnLayout = theme.button_layout === 'two-column'
+  const shareInGrid = twoColumnLayout && profileActionCount % 2 === 1
   const style = {
     '--card-accent': theme.primary || DEFAULT_THEME_SETTINGS.primary,
     '--card-accent-icon': themeAccent,
@@ -2135,7 +2401,11 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
     const url = preview ? publicCardUrl(card.slug) : window.location.href
     try {
       if (navigator.share) {
-        await navigator.share({ title: card.full_name, text: `Connect with ${card.full_name}`, url })
+        await navigator.share({
+          title: fullName || 'SynTap profile',
+          text: fullName ? `Connect with ${fullName}` : 'View this SynTap profile',
+          url,
+        })
         onNotice('Profile shared.')
       } else {
         await copyText(url)
@@ -2146,37 +2416,50 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
     }
   }
 
+  const shareButton = <button type="button" className={`public-action public-share-action${shareInGrid ? ' public-share-action-inline' : ''}`} onClick={preview ? undefined : share} tabIndex={preview ? -1 : undefined}><span className="public-action-icon"><Icon name="share" size={16} /></span><span className="public-action-copy"><strong>Share profile</strong><small>Send this profile to someone</small></span><Icon name="arrow" size={14} /></button>
+
   return <div className={`public-card-page public-theme-${themeName}${themeName === 'dark' ? ' public-dark' : ''}${preview ? ' public-card-preview-mode' : ''}`} style={style}>
     <div className={`public-card-wrap${largeProfile ? ' public-card-wrap-large' : ''}`}><article className={`public-profile public-button-${buttonStyle} public-button-shape-${buttonShape}${theme.button_layout === 'two-column' ? ' public-layout-two-column' : ''}${largeProfile ? ' public-profile-large' : ''}${hasCover ? ' has-cover' : ' no-cover'}${theme.alignment === 'left' ? ' align-left' : ''}`}>
-      {showCover && <PublicCover key={card.cover_image} path={card.cover_image} alt={`${fullName} cover`} signedUrl={mediaUrls[card.cover_image]} onLoad={() => setLoadedCoverPath(card.cover_image)} onError={() => setLoadedCoverPath('')} />}
+      {showCover && <PublicCover key={card.cover_image} path={card.cover_image} alt={`${fullName || 'Profile'} cover`} signedUrl={mediaUrls[card.cover_image]} onLoad={() => setLoadedCoverPath(card.cover_image)} onError={() => setLoadedCoverPath('')} />}
       <div className="public-profile-body">{largeProfile ? <>
-        <div className="public-profile-hero"><PublicProfilePhoto path={card.profile_image} name={fullName} signedUrl={mediaUrls[card.profile_image]} /></div>
-        <div className="public-profile-identity"><h1>{fullName}</h1>{(jobTitle || companyName) && <div className="public-identity-meta">
-          {jobTitle && <div className="public-identity-detail"><p className="public-job">{jobTitle}</p></div>}
-          {companyName && <div className="public-identity-detail"><p className="public-company">{companyName}</p></div>}
-        </div>}</div>
+        {(card.profile_image || fullName) && <div className="public-profile-hero"><PublicProfilePhoto path={card.profile_image} name={fullName} signedUrl={mediaUrls[card.profile_image]} /></div>}
+        {(fullName || jobTitle || companyName) && <div className="public-profile-identity">
+          {fullName && <h1>{fullName}</h1>}
+          {(jobTitle || companyName) && <div className="public-identity-meta">
+            {jobTitle && <div className="public-identity-detail"><p className="public-job">{jobTitle}</p></div>}
+            {companyName && <div className="public-identity-detail"><p className="public-company">{companyName}</p></div>}
+          </div>}
+        </div>}
       </> : <>
         <PublicProfilePhoto path={card.profile_image} name={fullName} signedUrl={mediaUrls[card.profile_image]} />
-        <h1>{fullName}</h1>{(jobTitle || companyName) && <div className="public-identity-meta">{jobTitle && <p className="public-job">{jobTitle}</p>}{companyName && <p className="public-company">{companyName}</p>}</div>}
+        {fullName && <h1>{fullName}</h1>}
+        {(jobTitle || companyName) && <div className="public-identity-meta">{jobTitle && <p className="public-job">{jobTitle}</p>}{companyName && <p className="public-company">{companyName}</p>}</div>}
       </>}
         {sections.about && bio && <p className="public-bio">{bio}</p>}
-        <div className={`public-actions${theme.button_layout === 'two-column' ? ' public-actions-two-column' : ''}`}>
-          <button type="button" className="public-action public-primary-action" onClick={preview ? undefined : () => makeVcard(card)} tabIndex={preview ? -1 : undefined}><span className="public-action-icon"><Icon name="personPlus" size={18} /></span><span className="public-action-copy"><strong>Save contact</strong><small>Add {fullName} to your contacts</small></span><Icon name="arrow" size={16} /></button>
+        {(hasContactActions || hasSocialActions) && <div className={`public-actions${twoColumnLayout ? ' public-actions-two-column' : ''}`}>
+          {hasSocialActions && <div className="public-social-heading"><h2 className="public-actions-title">Connect With Me</h2><p className="public-actions-hint">Connect on your preferred platform.</p></div>}
+          {hasVcardData && <button type="button" className="public-action public-primary-action" onClick={preview ? undefined : () => makeVcard(card)} tabIndex={preview ? -1 : undefined}><span className="public-action-icon"><Icon name="personPlus" size={18} /></span><span className="public-action-copy"><strong>Save contact</strong><small>{fullName ? `Add ${fullName} to your contacts` : 'Add contact details to your address book'}</small></span><Icon name="arrow" size={16} /></button>}
           {sections.contact && phoneNumber && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`tel:${phoneNumber}`}><span className="public-action-icon"><Icon name="phone" size={18} /></span><span className="public-action-copy"><strong>Call</strong><small>{phone}</small></span><Icon name="arrow" size={16} /></a>}
-          {sections.contact && phoneNumber && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`sms:${phoneNumber}`}><span className="public-action-icon"><Icon name="sms" size={18} /></span><span className="public-action-copy"><strong>Text / SMS</strong><small>Message {fullName}</small></span><Icon name="arrow" size={16} /></a>}
+          {sections.contact && phoneNumber && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`sms:${phoneNumber}`}><span className="public-action-icon"><Icon name="sms" size={18} /></span><span className="public-action-copy"><strong>Text / SMS</strong><small>Send a text message</small></span><Icon name="arrow" size={16} /></a>}
           {sections.contact && email && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`mailto:${email}`}><span className="public-action-icon"><Icon name="email" size={18} /></span><span className="public-action-copy"><strong>Email</strong><small>{email}</small></span><Icon name="arrow" size={16} /></a>}
-          {sections.contact && whatsapp && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="whatsapp" size={18} /></span><span className="public-action-copy"><strong>WhatsApp</strong><small>Message {fullName}</small></span><Icon name="arrow" size={16} /></a>}
+          {sections.contact && whatsapp && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="whatsapp" size={18} /></span><span className="public-action-copy"><strong>WhatsApp</strong><small>Start a WhatsApp chat</small></span><Icon name="arrow" size={16} /></a>}
           {sections.contact && website && <a className="public-action" tabIndex={preview ? -1 : undefined} href={website} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="external" size={18} /></span><span className="public-action-copy"><strong>Visit website</strong><small>{new URL(website).hostname}</small></span><Icon name="arrow" size={16} /></a>}
           {sections.booking && booking && <a className="public-action" tabIndex={preview ? -1 : undefined} href={booking} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="calendar" size={18} /></span><span className="public-action-copy"><strong>Book an appointment</strong><small>Choose a time to connect</small></span><Icon name="arrow" size={16} /></a>}
           {sections.location && (locationLabel || mapUrl) && <a className="public-action public-directions-action" tabIndex={preview ? -1 : undefined} href={mapUrl} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="location" size={18} /></span><span className="public-action-copy"><strong>Get directions</strong><small>{locationLabel || 'Open business location in Google Maps'}</small></span><Icon name="arrow" size={16} /></a>}
-        </div>
-        {sections.social && socials.length > 0 && <section className={`public-social-list${theme.button_layout === 'two-column' ? ' public-social-two-column' : ''}`} aria-label="Social media and links"><h2 className="public-actions-title">Connect With Me</h2><p className="public-actions-hint">Choose a platform to connect with {fullName}.</p>{socials.map((social, index) => {
-          const brand = socialBrand(social.platform)
-          const socialColor = themeName === 'dark' ? (brand.darkColor || brand.color) : brand.color
-          return <a key={`${social.platform}-${index}`} className="public-action public-social-action" style={{ '--social-color': socialColor }} href={safeWebUrl(social.url)} tabIndex={preview ? -1 : undefined} target="_blank" rel="noopener noreferrer"><span className="public-action-icon public-social-icon"><Icon name={brand.icon} size={19} /></span><span className="public-action-copy"><strong>{social.label?.trim() || social.platform}</strong><small>Open {social.platform} link</small></span><Icon name="arrow" size={16} /></a>
-        })}</section>}
+          {hasSocialActions && socials.map((social, index) => {
+            const brand = socialBrand(social.platform)
+            const socialColor = theme.social_color_mode === 'accent'
+              ? themeAccent
+              : themeName === 'dark' ? (brand.darkColor || brand.color) : brand.color
+            const socialGradient = theme.social_color_mode === 'brand' && socialPlatformName(social.platform) === 'Instagram'
+              ? 'linear-gradient(110deg, #feda75, #fa7e1e 28%, #d62976 58%, #962fbf 78%, #4f5bd5)'
+              : undefined
+            return <a key={`${social.platform}-${index}`} className={`public-action public-social-action${socialGradient ? ' public-social-instagram' : ''}`} style={{ '--social-color': socialColor, '--social-foreground': readableTextColor(socialColor), ...(socialGradient ? { '--social-gradient': socialGradient } : {}) }} href={social.href} aria-label={`Open ${social.platform} profile`} tabIndex={preview ? -1 : undefined} target="_blank" rel="noopener noreferrer"><span className="public-action-icon public-social-icon"><SocialBrandIcon platform={social.platform} size={19} /></span><span className="public-action-copy"><strong>{social.label?.trim() || social.platform}</strong><small>Open {social.platform} profile</small></span><Icon name="arrow" size={16} /></a>
+          })}
+          {shareInGrid && shareButton}
+        </div>}
         {sections.showcase && showcaseItems.length > 0 && <ShowcaseGallery items={showcaseItems} mediaUrls={mediaUrls} preview={preview} />}
-        <button type="button" className="public-action public-share-action" onClick={preview ? undefined : share} tabIndex={preview ? -1 : undefined}><span className="public-action-icon"><Icon name="share" size={16} /></span><span className="public-action-copy"><strong>Share profile</strong><small>Send this profile to someone</small></span><Icon name="arrow" size={14} /></button>
+        {!shareInGrid && <div className="public-share-footer">{shareButton}</div>}
       </div>
     </article></div>
   </div>
@@ -2311,7 +2594,7 @@ function PublicCardPage() {
     }
   }, [navigate, slug])
   useEffect(() => {
-    if (card) document.title = `${card.full_name}${card.company ? ` · ${card.company}` : ''}`
+    if (card) document.title = [String(card.full_name || '').trim(), String(card.company || '').trim()].filter(Boolean).join(' · ') || 'Digital profile'
   }, [card])
   if (loading) return <div className="full-loader"><span className="spinner" />Loading profile…</div>
   if (error || !card) return <div className="not-found"><span className="section-kicker">PROFILE NOT AVAILABLE</span><h1>This card isn't here.</h1><p>{!supabase ? 'This profile service is not connected yet.' : error || 'This digital card could not be found.'}</p></div>
@@ -2474,7 +2757,7 @@ function AnalyticsPage() {
     {error && <div className="form-error">{error}</div>}
     <div className="stat-grid analytics-stats">{[['Profile views', totalViews], ['QR-attributed visits', qrVisits], ['NFC-attributed visits', nfcVisits]].map(([label, count]) => <div className="stat-card" key={label}><div className="stat-top"><span>{label}</span><span className="stat-icon"><Icon name={label === 'Profile views' ? 'chart' : 'qr'} size={18} /></span></div><strong>{loading ? '—' : count}</strong><small>selected period</small></div>)}</div>
     <section className="panel analytics-chart-panel"><div className="panel-heading"><div><h2>Views over time</h2><p>{chartDays} most recent days in the selected period</p></div></div>{loading ? <div className="empty-small"><span className="spinner" />Loading chart…</div> : totalViews ? <div className="daily-chart" role="img" aria-label="Daily profile views bar chart">{dailyViews.map((day) => <div className="chart-column" key={day.label} title={`${day.label}: ${day.count} views`}><span>{day.count || ''}</span><div className="chart-track"><i style={{ height: `${Math.max(day.count ? 8 : 2, (day.count / maxDailyViews) * 100)}%` }} /></div><small>{day.label}</small></div>)}</div> : <EmptyState icon="chart" title="No views in this period" body="Profile visits will appear here when visitors open a published card." />}</section>
-    <section className="panel analytics-panel"><div className="panel-heading"><div><h2>Most-viewed profiles</h2><p>Views recorded within the selected period.</p></div></div>{loading ? <div className="empty-small"><span className="spinner" />Loading analytics…</div> : mostViewed.length ? <div className="table-wrap"><table><thead><tr><th>PROFILE</th><th>PUBLIC URL</th><th>VIEWS</th></tr></thead><tbody>{mostViewed.map((card) => <tr key={card.id}><td><div className="table-person"><span className="table-initial">{card.full_name.slice(0, 1)}</span><span><strong>{card.full_name}</strong></span></div></td><td>{publicCardPath(card.slug)}</td><td><strong>{counts.get(card.id) || 0}</strong></td></tr>)}</tbody></table></div> : <EmptyState icon="chart" title="No profile views yet" body="Once visitors open published profiles, recorded views will appear here." />}</section>
+    <section className="panel analytics-panel"><div className="panel-heading"><div><h2>Most-viewed profiles</h2><p>Views recorded within the selected period.</p></div></div>{loading ? <div className="empty-small"><span className="spinner" />Loading analytics…</div> : mostViewed.length ? <div className="table-wrap"><table><thead><tr><th>PROFILE</th><th>PUBLIC URL</th><th>VIEWS</th></tr></thead><tbody>{mostViewed.map((card) => <tr key={card.id}><td><div className="table-person"><span className="table-initial">{cardDisplayName(card).slice(0, 1)}</span><span><strong>{cardDisplayName(card)}</strong></span></div></td><td>{publicCardPath(card.slug)}</td><td><strong>{counts.get(card.id) || 0}</strong></td></tr>)}</tbody></table></div> : <EmptyState icon="chart" title="No profile views yet" body="Once visitors open published profiles, recorded views will appear here." />}</section>
     <p className="analytics-footnote">SynTap stores profile view events without collecting visitor identities. QR and NFC attribution is only counted when the corresponding tagged URL is used.</p>
   </>
 }
