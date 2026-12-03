@@ -109,7 +109,7 @@ const RESERVED_PUBLIC_SLUGS = new Set(['login', 'register', 'my-card', 'account'
 const publicCardPath = (slug) => RESERVED_PUBLIC_SLUGS.has(slug) ? `/card/${slug}` : `/${slug}`
 const publicCardUrl = (slug) => `${window.location.origin}${publicCardPath(slug)}`
 const roleLandingPath = (role) => (role === 'admin' || role === true) ? '/admin/dashboard' : '/my-card'
-const DEFAULT_SECTIONS = { about: true, contact: true, social: true, location: true, booking: true, showcase: true }
+const DEFAULT_SECTIONS = { about: true, contact: true, social: true, location: true, booking: true, showcase: true, payments: true, gaming: true }
 const CURRENT_YEAR = new Date().getFullYear()
 const DEFAULT_THEME_SETTINGS = {
   theme: 'light',
@@ -2401,7 +2401,7 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
       <label>Profile layout<select value={card.theme_settings.profile_layout} onChange={(event) => updateTheme('profile_layout', event.target.value)}><option value="standard">Default Profile</option><option value="large-profile">Large Profile</option></select></label>
       <label>Theme<select value={editorTheme} onChange={(event) => updateTheme('theme', event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="liquid-glass">Liquid Glass</option></select></label>
       <div className="editor-subsection-heading"><strong>Profile sections</strong><small>Hide any section you don't want on your profile.</small></div>
-      {Object.entries({ about: 'About', contact: 'Contact details', social: 'Social profiles', location: 'Business location', booking: 'Booking', showcase: 'Showcase' }).map(([key, label]) => <label className="toggle-row" key={key}><span>{label}</span><input type="checkbox" checked={Boolean(card.section_settings[key])} onChange={(event) => updateSection(key, event.target.checked)} /></label>)}
+      {Object.entries({ about: 'About', contact: 'Contact details', social: 'Social profiles', location: 'Business location', booking: 'Booking', showcase: 'Showcase', payments: 'Payment methods', gaming: 'Gaming accounts' }).map(([key, label]) => <label className="toggle-row" key={key}><span>{label}</span><input type="checkbox" checked={Boolean(card.section_settings[key])} onChange={(event) => updateSection(key, event.target.checked)} /></label>)}
     </section>
     <section className="panel editor-panel appearance-editor">
       <div className="editor-section-heading"><span className="editor-section-icon">02</span><div><h2>Accent Color</h2><p>Pick a warm accent; text contrast adjusts for readability.</p></div></div>
@@ -2521,7 +2521,7 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
       </aside>
       </fieldset>
     </form>
-    <section className="publish-card editor-publish-actions"><span className="publish-dot" /><strong>{card.status === 'published' ? 'Published profile' : 'Saved as draft'}</strong><p>{card.status === 'published' ? 'Your card is publicly available at its permanent URL.' : 'Only published cards can be viewed by visitors.'}</p><div className="editor-publish-buttons"><button type="button" className="button button-yellow full-button" disabled={busy} onClick={(event) => save(event, true)}>{busy ? 'Saving…' : card.status === 'published' ? 'Save and publish' : 'Publish profile'} <Icon name="arrow" size={16} /></button><button type="submit" form="card-editor-form" className="button button-outline full-button" disabled={busy}>{busy ? 'Saving…' : 'Save draft'}</button>{customerMode && card.status === 'published' && <button type="button" className="button button-outline full-button" disabled={busy} onClick={(event) => save(event, false, true)}>Unpublish card</button>}<button type="button" className="text-action danger-action discard-draft" disabled={busy} onClick={discardDraft}>Discard unsaved changes</button></div><small className="draft-storage-note">Text and uploaded image references are saved in this browser session. If an image upload has not completed, select it again after a reload.</small></section>
+    <section className="publish-card editor-publish-actions"><span className="publish-dot" /><strong>{card.status === 'published' ? 'Published profile' : 'Saved as draft'}</strong><p>{card.status === 'published' ? 'Your card is publicly available at its permanent URL.' : 'Only published cards can be viewed by visitors.'}</p><div className="editor-publish-buttons"><button type="button" className="button button-yellow full-button" disabled={busy} onClick={(event) => save(event, true)}>{busy ? 'Saving…' : card.status === 'published' ? 'Save and publish' : 'Publish profile'} <Icon name="arrow" size={16} /></button><button type="submit" form="card-editor-form" className="button button-outline full-button" disabled={busy}>{busy ? 'Saving…' : 'Save draft'}</button>{card.status === 'published' && <Link className="button button-outline full-button" to={publicCardPath(card.slug)} target="_blank" rel="noreferrer">View profile <Icon name="external" size={15} /></Link>}{customerMode && card.status === 'published' && <button type="button" className="button button-outline full-button" disabled={busy} onClick={(event) => save(event, false, true)}>Unpublish card</button>}<button type="button" className="text-action danger-action discard-draft" disabled={busy} onClick={discardDraft}>Discard unsaved changes</button></div><small className="draft-storage-note">Text and uploaded image references are saved in this browser session. If an image upload has not completed, select it again after a reload.</small></section>
     {crop && <ImageCropDialog file={crop.file} field={crop.field} onCancel={() => setCrop(null)} onApply={(file) => applyCroppedImage(file, crop.field)} />}
   </>
 }
@@ -2915,8 +2915,8 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
         </section>}
         {sections.about && bio && <p className="public-bio">{bio}</p>}
         {sections.showcase && showcaseItems.length > 0 && <ShowcaseGallery items={showcaseItems} mediaUrls={mediaUrls} preview={preview} />}
-        <ProfileAccountsSection title="Payments" kind="payment" entries={paymentMethods} preview={preview} onNotice={onNotice} onOpenQr={setQrPath} />
-        <ProfileAccountsSection title="Gaming" kind="gaming" entries={gamingAccounts} preview={preview} onNotice={onNotice} onOpenQr={setQrPath} />
+        {sections.payments && <ProfileAccountsSection title="Payments" kind="payment" entries={paymentMethods} preview={preview} onNotice={onNotice} onOpenQr={setQrPath} />}
+        {sections.gaming && <ProfileAccountsSection title="Gaming" kind="gaming" entries={gamingAccounts} preview={preview} onNotice={onNotice} onOpenQr={setQrPath} />}
       </div>
     </article></div></div>
     <PaymentQrLightbox path={qrPath} signedUrl={mediaUrls[qrPath]} onClose={closeQr} />
