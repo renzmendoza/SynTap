@@ -546,16 +546,16 @@ function CardActivationPage() {
           const { data, error: signUpError } = await client.auth.signUp({
             email: email.trim(),
             password,
-            options: {
-              data: { full_name: fullName.trim() },
-              emailRedirectTo: `${window.location.origin}/activate/${slug}`,
-            },
+            options: { data: { full_name: fullName.trim() } },
           })
           if (signUpError) throw signUpError
           if (!data.session) {
-            setSuccess('Account created. Check your email to verify your address, then return here to finish activation.')
-            return
+            if (data.user?.identities?.length === 0) {
+              throw new Error('An account with this email already exists. Choose “I already have an account” to sign in and claim your card.')
+            }
+            throw new Error('Your account was created, but SynTap did not receive an authenticated session. Disable email confirmations in Supabase Auth settings, then sign in here to finish activating your card.')
           }
+          authSession = data.session
         } else {
           const { data, error: signInError } = await client.auth.signInWithPassword({
             email: email.trim(),
@@ -584,12 +584,26 @@ function CardActivationPage() {
       if (!claimResult?.card_id || !claimResult?.public_slug) {
         throw new Error('The card was activated, but its owner record was not returned. Please sign in to continue.')
       }
-      navigate(`/my-card/${encodeURIComponent(claimResult.public_slug)}/edit`, { replace: true })
+      const editorPath = `/my-card/${encodeURIComponent(claimResult.public_slug)}/edit`
+      if (mode === 'signup') {
+        setSuccess('Your SynTap account has been created successfully!')
+        window.setTimeout(() => navigate(editorPath, { replace: true }), 700)
+      } else {
+        navigate(editorPath, { replace: true })
+      }
     } catch (activationError) {
       const message = activationError?.message || 'Activation could not be completed.'
-      setError(/invalid|expired|used|cannot be claimed/i.test(message)
-        ? 'The activation code is invalid, expired, or already used.'
-        : message)
+      if (/invalid|expired|used|cannot be claimed/i.test(message)) {
+        setError('The activation code is invalid, expired, or already used.')
+      } else if (/already registered|already exists|user already registered/i.test(message)) {
+        setError('An account with this email already exists. Choose “I already have an account” to sign in and claim your card.')
+      } else if (/invalid email|email address is invalid/i.test(message)) {
+        setError('Enter a valid email address.')
+      } else if (/password.*(weak|short)|weak password/i.test(message)) {
+        setError('Choose a stronger password with at least 8 characters.')
+      } else {
+        setError(message)
+      }
     } finally {
       setBusy(false)
     }
@@ -632,7 +646,7 @@ function CardActivationPage() {
           maxLength="9"
           required
         /></label>
-        <button className="button button-yellow auth-submit" type="submit" disabled={busy}>{busy ? 'Activating…' : 'Activate My Card'} <Icon name="arrow" size={17} /></button>
+        <button className="button button-yellow auth-submit" type="submit" disabled={busy || Boolean(success)}>{success ? 'Opening your card…' : busy ? 'Activating…' : 'Activate My Card'} <Icon name="arrow" size={17} /></button>
       </form>
     </div></main>
   </div>
