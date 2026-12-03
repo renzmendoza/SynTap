@@ -9,7 +9,7 @@ const SOCIAL_PLATFORMS = ['Facebook', 'Instagram', 'LinkedIn', 'TikTok', 'YouTub
 const RESERVED_PUBLIC_SLUGS = new Set(['login', 'register', 'my-card', 'account', 'admin', 'privacy', 'terms'])
 const publicCardPath = (slug) => RESERVED_PUBLIC_SLUGS.has(slug) ? `/card/${slug}` : `/${slug}`
 const publicCardUrl = (slug) => `${window.location.origin}${publicCardPath(slug)}`
-const roleLandingPath = (isAdmin) => isAdmin ? '/admin/dashboard' : '/my-card'
+const roleLandingPath = (role) => (role === 'admin' || role === true) ? '/admin/dashboard' : '/my-card'
 const DEFAULT_SECTIONS = { about: true, contact: true, social: true, location: true, booking: true, showcase: true }
 const CURRENT_YEAR = new Date().getFullYear()
 const DEFAULT_THEME_SETTINGS = {
@@ -55,9 +55,15 @@ function AuthProvider({ children }) {
         setSession(nextSession)
         setLoading(true)
       }
-      const { data, error } = await supabase.rpc('is_admin')
+      const roleResult = await supabase.rpc('get_account_role')
+      const fallbackResult = roleResult.error
+        ? await supabase.rpc('is_admin')
+        : null
+      const role = roleResult.error
+        ? (fallbackResult?.data === true ? 'admin' : 'customer')
+        : (roleResult.data === 'admin' ? 'admin' : 'customer')
       if (mounted && requestId === roleRequest) {
-        setIsAdmin(!error && data === true)
+        setIsAdmin(role === 'admin')
         setLoading(false)
       }
     }
@@ -80,9 +86,16 @@ function useAuth() {
 }
 
 async function getRoleLandingPath(client) {
-  const { data: isAdmin, error } = await client.rpc('is_admin')
-  if (error) throw error
-  return roleLandingPath(isAdmin === true)
+  const roleResult = await client.rpc('get_account_role')
+  if (!roleResult.error) {
+    if (roleResult.data === 'unknown') {
+      throw new Error('This account is not authorized to access SynTap.')
+    }
+    return roleLandingPath(roleResult.data)
+  }
+  const fallback = await client.rpc('is_admin')
+  if (fallback.error) throw fallback.error
+  return roleLandingPath(fallback.data === true ? 'admin' : 'customer')
 }
 
 function Brand({ compact = false }) {
@@ -506,7 +519,7 @@ function CardActivationPage() {
 
   useEffect(() => {
     if (session && card?.inventory_status === 'active' && card.owner_account_id) {
-      navigate('/my-card', { replace: true })
+      navigate(`/my-card/${encodeURIComponent(card.slug)}/edit`, { replace: true })
     }
   }, [session, card, navigate])
 
@@ -571,7 +584,7 @@ function CardActivationPage() {
       if (!claimResult?.card_id || !claimResult?.public_slug) {
         throw new Error('The card was activated, but its owner record was not returned. Please sign in to continue.')
       }
-      navigate('/my-card', { replace: true })
+      navigate(`/my-card/${encodeURIComponent(claimResult.public_slug)}/edit`, { replace: true })
     } catch (activationError) {
       const message = activationError?.message || 'Activation could not be completed.'
       setError(/invalid|expired|used|cannot be claimed/i.test(message)
