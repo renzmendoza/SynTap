@@ -503,6 +503,7 @@ function ConfigurationNotice() {
 }
 
 function HomePage() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const features = [
     ['01', 'Digital business cards', 'A polished profile that keeps every important detail in one place.', 'cards'],
     ['02', 'NFC tap-to-connect', 'Share your profile from a compatible NFC card with one simple tap.', 'nfc'],
@@ -515,12 +516,17 @@ function HomePage() {
   ]
   return (
     <div className="site-shell">
-      <header className="site-nav">
+      <header className={`site-nav${mobileMenuOpen ? ' site-nav-menu-open' : ''}`}>
         <Brand />
-        <nav className="nav-links" aria-label="Main navigation">
-          <a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#contact">Contact</a>
+        <button className="mobile-nav-toggle" type="button" aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="site-primary-navigation" onClick={() => setMobileMenuOpen((open) => !open)}>
+          <Icon name={mobileMenuOpen ? 'close' : 'menu'} size={19} />
+        </button>
+        <nav className="nav-links" id="site-primary-navigation" aria-label="Main navigation">
+          <a href="#features" onClick={() => setMobileMenuOpen(false)}>Features</a>
+          <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How it works</a>
+          <a href="#contact" onClick={() => setMobileMenuOpen(false)}>Contact</a>
         </nav>
-        <><Link className="button button-plain" to="/login">Customer login</Link><Link className="button button-dark nav-login" to="/admin/login">Admin login <Icon name="arrow" size={16} /></Link></>
+        <Link className="button button-outline nav-customer-login" to="/login">Customer login</Link>
       </header>
       <main>
         <section className="hero-section">
@@ -529,8 +535,8 @@ function HomePage() {
             <h1>Your identity.<br /><span>One tap away.</span></h1>
             <p className="hero-description">Create a smarter first impression with a digital business card that brings your contact details, social profiles, and professional story together.</p>
             <div className="hero-actions">
-              <a className="button button-yellow" href="#features">Explore features <Icon name="arrow" size={17} /></a>
-              <Link className="button button-plain" to="/admin/login">Administrator sign in <Icon name="external" size={14} /></Link>
+              <Link className="button button-yellow" to="/login">Get started <Icon name="arrow" size={17} /></Link>
+              <a className="button button-outline hero-explore" href="#features">Explore features <Icon name="arrow" size={17} /></a>
             </div>
             <div className="hero-proof"><div className="proof-avatars"><span>J</span><span>M</span><span>A</span></div><span>Make every introduction count.</span></div>
           </div>
@@ -560,9 +566,9 @@ function HomePage() {
           <div className="how-heading"><span className="section-kicker">SIMPLE BY DESIGN</span><h2>From hello to<br />in touch.</h2><p>One thoughtfully designed profile. Every way to share it.</p></div>
           <div className="steps">{[['01', 'Create a profile', 'Your SynTap administrator brings your details and links together.'], ['02', 'Make it yours', 'Choose a look that feels like you and preview it before it goes live.'], ['03', 'Share it anywhere', 'Publish your card, then share it with a QR code, NFC card, or link.']].map(([number, title, body]) => <div className="step" key={number}><span className="step-number">{number}</span><div><h3>{title}</h3><p>{body}</p></div><span className="step-arrow"><Icon name="external" size={14} /></span></div>)}</div>
         </div></section>
-        <section className="cta-section section-wrap" id="contact"><div className="cta-card"><div className="cta-glow" /><div><span className="section-kicker">YOUR NEXT INTRODUCTION</span><h2>Bring your identity<br />closer to everyone.</h2><p>Designed for the moments that turn an introduction into a connection.</p></div><Link to="/admin/login" className="button button-yellow">Get started <Icon name="arrow" size={17} /></Link><img className="cta-mark" src={syntapLogo} alt="" /></div></section>
+        <section className="cta-section section-wrap" id="contact"><div className="cta-card"><div className="cta-glow" /><div><span className="section-kicker">YOUR NEXT INTRODUCTION</span><h2>Bring your identity<br />closer to everyone.</h2><p>Designed for the moments that turn an introduction into a connection.</p></div><Link to="/login" className="button button-yellow">Get started <Icon name="arrow" size={17} /></Link><img className="cta-mark" src={syntapLogo} alt="" /></div></section>
       </main>
-      <footer className="site-footer"><div className="footer-main"><Brand /><p>Your identity, thoughtfully brought together. One tap away.</p><div className="footer-links"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/admin/login">Admin login</Link></div></div><div className="footer-bottom"><span>© {CURRENT_YEAR} SynTap</span><span>Made for meaningful connections.</span></div></footer>
+      <footer className="site-footer"><div className="footer-main"><Brand /><p>Your identity, thoughtfully brought together. One tap away.</p><div className="footer-links"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></div></div><div className="footer-bottom"><span>© {CURRENT_YEAR} SynTap</span><span>Made for meaningful connections.</span></div><div className="footer-admin-link"><Link to="/admin/login">Admin login</Link></div></footer>
     </div>
   )
 }
@@ -2065,11 +2071,11 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
           <div className="social-color-mode-options" role="radiogroup" aria-label="Social media button color mode">
             <label className={card.theme_settings.social_color_mode === 'accent' ? 'selected' : ''}>
               <input type="radio" name="social-color-mode" value="accent" checked={card.theme_settings.social_color_mode === 'accent'} onChange={() => updateTheme('social_color_mode', 'accent')} />
-              <span><strong>Profile accent color</strong><small>Use your selected accent across social buttons.</small></span>
+              <span><strong>Profile accent color</strong><small>Use one accent across all social buttons.</small></span>
             </label>
             <label className={card.theme_settings.social_color_mode === 'brand' ? 'selected' : ''}>
               <input type="radio" name="social-color-mode" value="brand" checked={card.theme_settings.social_color_mode === 'brand'} onChange={() => updateTheme('social_color_mode', 'brand')} />
-              <span><strong>Official brand colors</strong><small>Use each platform’s recognizable colors.</small></span>
+              <span><strong>Official brand colors</strong><small>Use each platform’s official colors.</small></span>
             </label>
           </div>
         </section>
@@ -2385,21 +2391,15 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
   const showCover = !largeProfile && Boolean(card.cover_image?.trim())
   const themeAccent = accessibleAccent(theme.primary || DEFAULT_THEME_SETTINGS.primary, themeName)
   const hasVcardData = Boolean(fullName || companyName || jobTitle || phone || email || website || locationLabel)
-  const hasContactActions = hasVcardData
-    || (sections.contact && (phoneNumber || email || whatsapp || website))
-    || (sections.booking && booking)
-    || (sections.location && (locationLabel || mapUrl))
-  const hasSocialActions = sections.social && socials.length > 0
-  const profileActionCount = Number(hasVcardData)
-    + Number(Boolean(sections.contact && phoneNumber)) * 2
+  const contactActionCount = Number(Boolean(sections.contact && phoneNumber)) * 2
     + Number(Boolean(sections.contact && email))
     + Number(Boolean(sections.contact && whatsapp))
     + Number(Boolean(sections.contact && website))
     + Number(Boolean(sections.booking && booking))
     + Number(Boolean(sections.location && (locationLabel || mapUrl)))
-    + (hasSocialActions ? socials.length : 0)
+  const hasSocialActions = sections.social && socials.length > 0
   const twoColumnLayout = theme.button_layout === 'two-column'
-  const shareInGrid = twoColumnLayout && profileActionCount % 2 === 1
+  const shareInGrid = twoColumnLayout && contactActionCount > 0 && contactActionCount % 2 === 1
   const style = {
     '--card-accent': theme.primary || DEFAULT_THEME_SETTINGS.primary,
     '--card-accent-icon': themeAccent,
@@ -2427,6 +2427,16 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
   }
 
   const shareButton = <button type="button" className={`public-action public-share-action${shareInGrid ? ' public-share-action-inline' : ''}`} onClick={preview ? undefined : share} tabIndex={preview ? -1 : undefined}><span className="public-action-icon"><Icon name="share" size={16} /></span><span className="public-action-copy"><strong>Share profile</strong><small>Send this profile to someone</small></span><Icon name="arrow" size={14} /></button>
+  const socialButtons = hasSocialActions && socials.map((social, index) => {
+    const brand = socialBrand(social.platform)
+    const socialColor = theme.social_color_mode === 'accent'
+      ? themeAccent
+      : themeName === 'dark' ? (brand.darkColor || brand.color) : brand.color
+    const socialGradient = theme.social_color_mode === 'brand' && socialPlatformName(social.platform) === 'Instagram'
+      ? 'linear-gradient(110deg, #feda75, #fa7e1e 28%, #d62976 58%, #962fbf 78%, #4f5bd5)'
+      : undefined
+    return <a key={`${social.platform}-${index}`} className={`public-action public-social-action${socialGradient ? ' public-social-instagram' : ''}`} style={{ '--social-color': socialColor, '--social-foreground': readableTextColor(socialColor), ...(socialGradient ? { '--social-gradient': socialGradient } : {}) }} href={social.href} aria-label={`Open ${social.platform} profile`} tabIndex={preview ? -1 : undefined} target="_blank" rel="noopener noreferrer"><span className="public-action-icon public-social-icon"><SocialBrandIcon platform={social.platform} size={19} /></span><span className="public-action-copy"><strong>{social.label?.trim() || social.platform}</strong><small>Open {social.platform} profile</small></span><Icon name="arrow" size={16} /></a>
+  })
 
   return <div className={`public-card-page public-theme-${themeName}${themeName === 'dark' ? ' public-dark' : ''}${preview ? ' public-card-preview-mode' : ''}`} style={style}>
     <div className={`public-card-wrap${largeProfile ? ' public-card-wrap-large' : ''}`}><article className={`public-profile public-button-${buttonStyle} public-button-shape-${buttonShape}${theme.button_layout === 'two-column' ? ' public-layout-two-column' : ''}${largeProfile ? ' public-profile-large' : ''}${hasCover ? ' has-cover' : ' no-cover'}${theme.alignment === 'left' ? ' align-left' : ''}`}>
@@ -2445,10 +2455,9 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
         {fullName && <h1>{fullName}</h1>}
         {(jobTitle || companyName) && <div className="public-identity-meta">{jobTitle && <p className="public-job">{jobTitle}</p>}{companyName && <p className="public-company">{companyName}</p>}</div>}
       </>}
-        {sections.about && bio && <p className="public-bio">{bio}</p>}
-        {(hasContactActions || hasSocialActions) && <div className={`public-actions${twoColumnLayout ? ' public-actions-two-column' : ''}`}>
-          {hasSocialActions && <div className="public-social-heading"><h2 className="public-actions-title">Connect With Me</h2><p className="public-actions-hint">Connect on your preferred platform.</p></div>}
+        <section className="public-contact-section" aria-label="Contact and profile actions">
           {hasVcardData && <button type="button" className="public-action public-primary-action" onClick={preview ? undefined : () => makeVcard(card)} tabIndex={preview ? -1 : undefined}><span className="public-action-icon"><Icon name="personPlus" size={18} /></span><span className="public-action-copy"><strong>Save contact</strong><small>{fullName ? `Add ${fullName} to your contacts` : 'Add contact details to your address book'}</small></span><Icon name="arrow" size={16} /></button>}
+          {contactActionCount > 0 && <div className={`public-actions public-contact-actions-grid${twoColumnLayout ? ' public-actions-two-column' : ''}`}>
           {sections.contact && phoneNumber && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`tel:${phoneNumber}`}><span className="public-action-icon"><Icon name="phone" size={18} /></span><span className="public-action-copy"><strong>Call</strong><small>{phone}</small></span><Icon name="arrow" size={16} /></a>}
           {sections.contact && phoneNumber && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`sms:${phoneNumber}`}><span className="public-action-icon"><Icon name="sms" size={18} /></span><span className="public-action-copy"><strong>Text / SMS</strong><small>Send a text message</small></span><Icon name="arrow" size={16} /></a>}
           {sections.contact && email && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`mailto:${email}`}><span className="public-action-icon"><Icon name="email" size={18} /></span><span className="public-action-copy"><strong>Email</strong><small>{email}</small></span><Icon name="arrow" size={16} /></a>}
@@ -2456,20 +2465,16 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
           {sections.contact && website && <a className="public-action" tabIndex={preview ? -1 : undefined} href={website} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="external" size={18} /></span><span className="public-action-copy"><strong>Visit website</strong><small>{new URL(website).hostname}</small></span><Icon name="arrow" size={16} /></a>}
           {sections.booking && booking && <a className="public-action" tabIndex={preview ? -1 : undefined} href={booking} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="calendar" size={18} /></span><span className="public-action-copy"><strong>Book an appointment</strong><small>Choose a time to connect</small></span><Icon name="arrow" size={16} /></a>}
           {sections.location && (locationLabel || mapUrl) && <a className="public-action public-directions-action" tabIndex={preview ? -1 : undefined} href={mapUrl} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="location" size={18} /></span><span className="public-action-copy"><strong>Get directions</strong><small>{locationLabel || 'Open business location in Google Maps'}</small></span><Icon name="arrow" size={16} /></a>}
-          {hasSocialActions && socials.map((social, index) => {
-            const brand = socialBrand(social.platform)
-            const socialColor = theme.social_color_mode === 'accent'
-              ? themeAccent
-              : themeName === 'dark' ? (brand.darkColor || brand.color) : brand.color
-            const socialGradient = theme.social_color_mode === 'brand' && socialPlatformName(social.platform) === 'Instagram'
-              ? 'linear-gradient(110deg, #feda75, #fa7e1e 28%, #d62976 58%, #962fbf 78%, #4f5bd5)'
-              : undefined
-            return <a key={`${social.platform}-${index}`} className={`public-action public-social-action${socialGradient ? ' public-social-instagram' : ''}`} style={{ '--social-color': socialColor, '--social-foreground': readableTextColor(socialColor), ...(socialGradient ? { '--social-gradient': socialGradient } : {}) }} href={social.href} aria-label={`Open ${social.platform} profile`} tabIndex={preview ? -1 : undefined} target="_blank" rel="noopener noreferrer"><span className="public-action-icon public-social-icon"><SocialBrandIcon platform={social.platform} size={19} /></span><span className="public-action-copy"><strong>{social.label?.trim() || social.platform}</strong><small>Open {social.platform} profile</small></span><Icon name="arrow" size={16} /></a>
-          })}
           {shareInGrid && shareButton}
-        </div>}
+          </div>}
+          {!shareInGrid && <div className="public-share-footer">{shareButton}</div>}
+        </section>
+        {hasSocialActions && <section className="public-social-section" aria-labelledby="public-social-heading">
+          <div className="public-social-heading"><h2 id="public-social-heading" className="public-actions-title">Social Media</h2><p className="public-actions-hint">Connect on your preferred platform.</p></div>
+          <div className="public-social-actions">{socialButtons}</div>
+        </section>}
+        {sections.about && bio && <p className="public-bio">{bio}</p>}
         {sections.showcase && showcaseItems.length > 0 && <ShowcaseGallery items={showcaseItems} mediaUrls={mediaUrls} preview={preview} />}
-        {!shareInGrid && <div className="public-share-footer">{shareButton}</div>}
       </div>
     </article></div>
   </div>
