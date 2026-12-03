@@ -506,7 +506,7 @@ function CardActivationPage() {
 
   useEffect(() => {
     if (session && card?.inventory_status === 'active' && card.owner_account_id) {
-      navigate(`/my-card/${encodeURIComponent(card.slug)}/edit`, { replace: true })
+      navigate('/my-card', { replace: true })
     }
   }, [session, card, navigate])
 
@@ -571,7 +571,7 @@ function CardActivationPage() {
       if (!claimResult?.card_id || !claimResult?.public_slug) {
         throw new Error('The card was activated, but its owner record was not returned. Please sign in to continue.')
       }
-      navigate(`/my-card/${encodeURIComponent(claimResult.public_slug)}/edit`, { replace: true })
+      navigate('/my-card', { replace: true })
     } catch (activationError) {
       const message = activationError?.message || 'Activation could not be completed.'
       setError(/invalid|expired|used|cannot be claimed/i.test(message)
@@ -628,7 +628,7 @@ function CardActivationPage() {
 function CustomerProtectedRoute({ children }) {
   const { session, isAdmin, loading } = useAuth()
   if (loading) return <div className="full-loader"><span className="spinner" />Checking your account…</div>
-  if (!session) return <Navigate to="/account/login" replace />
+  if (!session) return <Navigate to="/login" replace />
   if (isAdmin) return <Navigate to="/admin/dashboard" replace />
   return children
 }
@@ -640,7 +640,7 @@ function CustomerLayout({ children }) {
   async function signOut() {
     const { error: signOutError } = await requireSupabase().auth.signOut()
     if (signOutError) window.alert(`Could not sign out: ${signOutError.message}`)
-    else navigate('/account/login', { replace: true })
+    else navigate('/login', { replace: true })
   }
   return <div className="admin-shell customer-shell">
     <aside className={`admin-sidebar${menuOpen ? ' sidebar-open' : ''}`}>
@@ -674,6 +674,7 @@ function CustomerDashboardPage() {
     requireSupabase().from('digital_cards')
       .select('*')
       .eq('owner_account_id', session.user.id)
+      .eq('management_type', 'self-service')
       .order('claimed_at', { ascending: false })
       .then(({ data, error: fetchError }) => {
         if (fetchError) setError(fetchError.message)
@@ -799,6 +800,7 @@ function CustomerCardPanel({ card }) {
     <p className="form-hint">Permanent link: {publicCardPath(card.slug)}</p>
     <div className="row-actions" style={{ marginTop: 16 }}>
       <Link className="button button-yellow" to={`/my-card/${encodeURIComponent(card.slug)}/edit`}>Edit My Card</Link>
+      <Link className="button button-outline" to={`/my-card/${encodeURIComponent(card.slug)}/edit`}>Preview Card</Link>
       {card.status === 'published' && card.inventory_status === 'active' && <Link className="button button-outline" target="_blank" rel="noreferrer" to={publicCardPath(card.slug)}>View Public Profile</Link>}
       <button type="button" className="button button-outline" onClick={async () => {
         try { await copyText(publicCardUrl(card.slug)) } catch (copyError) { setError(copyError.message) }
@@ -2311,9 +2313,10 @@ function RoutedApp() {
     <Route path="/card/:slug" element={<PublicCardPage />} />
     <Route path="/account" element={<Navigate to="/my-card" replace />} />
     <Route path="/account/settings" element={<CustomerProtectedRoute><CustomerLayout><CustomerSettingsPage /></CustomerLayout></CustomerProtectedRoute>} />
-    <Route path="/account/cards/:id/edit" element={<CustomerProtectedRoute><CustomerLayout><CardEditorPage editing customerMode /></CustomerLayout></CustomerProtectedRoute>} />
+    <Route path="/account/cards/:id/edit" element={<CustomerProtectedRoute><CustomerLayout><CustomerCardEditorRoute /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/my-card" element={<CustomerProtectedRoute><CustomerLayout><CustomerDashboardPage /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/my-card/settings" element={<CustomerProtectedRoute><CustomerLayout><CustomerSettingsPage /></CustomerLayout></CustomerProtectedRoute>} />
+    <Route path="/my-card/preview" element={<CustomerProtectedRoute><CustomerLayout><CustomerCardEditRedirect /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/my-card/edit" element={<CustomerProtectedRoute><CustomerLayout><CustomerCardEditRedirect /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/my-card/:id/edit" element={<CustomerProtectedRoute><CustomerLayout><CustomerCardEditorRoute /></CustomerLayout></CustomerProtectedRoute>} />
     <Route path="/privacy" element={<LegalPage />} /><Route path="/terms" element={<LegalPage terms />} />
