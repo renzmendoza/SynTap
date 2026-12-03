@@ -14,13 +14,13 @@ const DEFAULT_SECTIONS = { about: true, contact: true, social: true, location: t
 const CURRENT_YEAR = new Date().getFullYear()
 const DEFAULT_THEME_SETTINGS = {
   theme: 'light',
-  primary: '#111827',
-  button_style: 'rounded',
+  primary: '#FFC107',
+  button_style: 'gradient',
   button_shape: 'rounded',
-  button_appearance: 'soft',
+  button_appearance: 'gradient',
   alignment: 'center',
   button_layout: 'default',
-  profile_layout: 'standard',
+  profile_layout: 'large-profile',
 }
 const EMPTY_CARD = {
   full_name: '', job_title: '', company: '', bio: '', slug: '', profile_image: '',
@@ -30,6 +30,25 @@ const EMPTY_CARD = {
   section_settings: DEFAULT_SECTIONS,
   social_links: [],
   showcase_images: [],
+  showcase_items: [],
+}
+
+function normalizeShowcaseItems(items, images = []) {
+  const normalize = (source) => source.slice(0, 6).map((item) => {
+    if (typeof item === 'string') return { image: item, title: '', description: '' }
+    if (!item || typeof item.image !== 'string') return null
+    return {
+      image: item.image,
+      title: typeof item.title === 'string' ? item.title : '',
+      description: typeof item.description === 'string' ? item.description : '',
+    }
+  }).filter((item) => item?.image.trim())
+  const normalizedItems = Array.isArray(items) ? normalize(items) : []
+  return normalizedItems.length || !Array.isArray(images) ? normalizedItems : normalize(images)
+}
+
+function showcaseImagePaths(items) {
+  return items.map(({ image }) => image)
 }
 
 function AuthProvider({ children }) {
@@ -107,7 +126,7 @@ function Brand({ compact = false }) {
   )
 }
 
-function MediaImage({ path, alt, className, onLoad, onError, onClick, signedUrl }) {
+function MediaImage({ path, alt, className, onLoad, onError, onClick, signedUrl, draggable }) {
   const [image, setImage] = useState({ path: '', url: '' })
   const onErrorRef = useRef(onError)
   useEffect(() => { onErrorRef.current = onError }, [onError])
@@ -126,7 +145,7 @@ function MediaImage({ path, alt, className, onLoad, onError, onClick, signedUrl 
     return () => { active = false }
   }, [path, signedUrl])
   const url = safeWebUrl(path) || (signedUrl !== undefined ? signedUrl : image.path === path ? image.url : '')
-  return url ? <img className={className} src={url} alt={alt} onLoad={onLoad} onError={onError} onClick={onClick} /> : null
+  return url ? <img className={className} src={url} alt={alt} onLoad={onLoad} onError={onError} onClick={onClick} draggable={draggable} /> : null
 }
 
 function PublicCover({ path, alt, onLoad, onError, signedUrl }) {
@@ -147,9 +166,8 @@ function PublicCover({ path, alt, onLoad, onError, signedUrl }) {
 
 function PublicProfilePhoto({ path, name, signedUrl }) {
   const [failed, setFailed] = useState(false)
-  const imageUrl = safeWebUrl(path) || signedUrl
   return <div className="public-profile-photo">
-    {path && imageUrl && !failed ? <MediaImage path={path} alt={`${name} profile`} onError={() => setFailed(true)} signedUrl={signedUrl} /> : <span>{name.trim().slice(0, 1).toUpperCase() || '?'}</span>}
+    {path && !failed ? <MediaImage path={path} alt={`${name} profile`} onError={() => setFailed(true)} signedUrl={signedUrl} /> : <span>{name.trim().slice(0, 1).toUpperCase() || '?'}</span>}
   </div>
 }
 
@@ -311,8 +329,34 @@ function Icon({ name, size = 20 }) {
     line: 'line',
     behance: 'behance',
     dribbble: 'dribbble',
+    eye: 'eye',
+    eyeOff: 'eye-slash',
   }
   return <i className={`bi bi-${icons[name] || icons.grid} app-icon`} style={{ fontSize: size }} aria-hidden="true" />
+}
+
+function CustomerPasswordField({ label, value, onChange, autoComplete, required = false }) {
+  const [visible, setVisible] = useState(false)
+  const action = visible ? 'Hide' : 'Show'
+
+  return <label>{label}<span className="password-field password-field-icon">
+    <input
+      type={visible ? 'text' : 'password'}
+      value={value}
+      onChange={onChange}
+      autoComplete={autoComplete}
+      required={required}
+    />
+    <button
+      type="button"
+      aria-label={`${action} password`}
+      aria-pressed={visible}
+      title={`${action} password`}
+      onClick={() => setVisible((current) => !current)}
+    >
+      <Icon name={visible ? 'eyeOff' : 'eye'} size={16} />
+    </button>
+  </span></label>
 }
 
 function Toast({ message, type = 'success', onClose }) {
@@ -484,7 +528,7 @@ function CustomerLoginPage() {
     }
   }
 
-  return <div className="auth-page"><div className="auth-side"><Link to="/" className="auth-back"><Icon name="leftArrow" size={14} /> Back to SynTap</Link><div className="auth-brand"><Brand /><p className="auth-quote">Manage your card.<br />Keep every connection close.</p></div></div><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CUSTOMER ACCOUNT</span><h1>Welcome back.</h1><p className="auth-subtitle">Sign in to manage your SynTap cards.</p>{error && <div className="form-error" role="alert">{error}</div>}<form className="auth-form" onSubmit={handleSubmit}><label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label><button className="button button-yellow auth-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <Icon name="arrow" size={17} /></button></form><p className="auth-security">New customer? <Link to="/register">Register during card activation</Link>.</p></div></main></div>
+  return <div className="auth-page"><div className="auth-side"><Link to="/" className="auth-back"><Icon name="leftArrow" size={14} /> Back to SynTap</Link><div className="auth-brand"><Brand /><p className="auth-quote">Manage your card.<br />Keep every connection close.</p></div></div><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CUSTOMER ACCOUNT</span><h1>Welcome back.</h1><p className="auth-subtitle">Sign in to manage your SynTap cards.</p>{error && <div className="form-error" role="alert">{error}</div>}<form className="auth-form" onSubmit={handleSubmit}><label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><CustomerPasswordField label="Password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /><button className="button button-yellow auth-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <Icon name="arrow" size={17} /></button></form><p className="auth-security">New customer? <Link to="/register">Register during card activation</Link>.</p></div></main></div>
 }
 
 function CustomerRegistrationPage() {
@@ -628,8 +672,8 @@ function CardActivationPage() {
       <form onSubmit={handleSubmit} className="auth-form">
         {mode === 'signup' && <label>Full name<input value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" required /></label>}
         <label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /></label>
-        <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required /></label>
-        {mode === 'signup' && <label>Confirm password<input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" required /></label>}
+        <CustomerPasswordField label="Password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required />
+        {mode === 'signup' && <CustomerPasswordField label="Confirm password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" required />}
         <label>Card activation code<input
           type="text"
           inputMode="text"
@@ -1338,7 +1382,10 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
           theme_settings: normalizedCardThemeSettings(data.theme_settings),
           section_settings: { ...DEFAULT_SECTIONS, ...data.section_settings },
           social_links: data.social_links || [],
-          showcase_images: Array.isArray(data.showcase_images) ? data.showcase_images : [],
+          showcase_items: normalizeShowcaseItems(data.showcase_items, data.showcase_images),
+          showcase_images: Array.isArray(data.showcase_images)
+            ? data.showcase_images
+            : showcaseImagePaths(normalizeShowcaseItems(data.showcase_items)),
         }
         baseUpdatedAt.current = data.updated_at
         originalImages.current = [normalized.profile_image, normalized.company_logo, normalized.cover_image, ...normalized.showcase_images].filter(Boolean)
@@ -1350,7 +1397,8 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
             theme_settings: normalizedCardThemeSettings(draft.card.theme_settings),
             section_settings: { ...DEFAULT_SECTIONS, ...draft.card.section_settings },
             social_links: Array.isArray(draft.card.social_links) ? draft.card.social_links : [],
-            showcase_images: Array.isArray(draft.card.showcase_images) ? draft.card.showcase_images : [],
+            showcase_items: normalizeShowcaseItems(draft.card.showcase_items, draft.card.showcase_images),
+            showcase_images: showcaseImagePaths(normalizeShowcaseItems(draft.card.showcase_items, draft.card.showcase_images)),
           }
           setCard(restored)
           setSlugTouched(Boolean(draft.slugTouched))
@@ -1363,7 +1411,7 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         savedCard.current = normalized
         setLoading(false)
       } else {
-        const initial = { ...EMPTY_CARD, theme_settings: { ...DEFAULT_THEME_SETTINGS }, section_settings: { ...DEFAULT_SECTIONS }, social_links: [], showcase_images: [] }
+        const initial = { ...EMPTY_CARD, theme_settings: { ...DEFAULT_THEME_SETTINGS }, section_settings: { ...DEFAULT_SECTIONS }, social_links: [], showcase_images: [], showcase_items: [] }
         if (draft?.version === 1 && draft.draftId === draftId && draft.card) {
           const restored = {
             ...initial,
@@ -1371,7 +1419,8 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
             theme_settings: normalizedCardThemeSettings(draft.card.theme_settings),
             section_settings: { ...DEFAULT_SECTIONS, ...draft.card.section_settings },
             social_links: Array.isArray(draft.card.social_links) ? draft.card.social_links : [],
-            showcase_images: Array.isArray(draft.card.showcase_images) ? draft.card.showcase_images : [],
+            showcase_items: normalizeShowcaseItems(draft.card.showcase_items, draft.card.showcase_images),
+            showcase_images: showcaseImagePaths(normalizeShowcaseItems(draft.card.showcase_items, draft.card.showcase_images)),
           }
           setCard(restored)
           setSlugTouched(Boolean(draft.slugTouched))
@@ -1499,7 +1548,7 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
       setError('Showcase images must be 5 MB or smaller.')
       return
     }
-    if (replaceIndex === null && card.showcase_images.length >= 6) {
+    if (replaceIndex === null && card.showcase_items.length >= 6) {
       setError('A showcase can contain up to six photos.')
       return
     }
@@ -1511,16 +1560,55 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
       if (uploadError) throw uploadError
       uploadedImages.current.push(path)
       setCard((current) => {
-        const showcaseImages = [...current.showcase_images]
-        if (replaceIndex === null) showcaseImages.push(path)
-        else showcaseImages[replaceIndex] = path
-        return { ...current, showcase_images: showcaseImages }
+        const showcaseItems = [...current.showcase_items]
+        if (replaceIndex === null) showcaseItems.push({ image: path, title: '', description: '' })
+        else showcaseItems[replaceIndex] = { ...showcaseItems[replaceIndex], image: path }
+        return {
+          ...current,
+          showcase_items: showcaseItems,
+          showcase_images: showcaseImagePaths(showcaseItems),
+        }
       })
     } catch (uploadError) {
       setError(`Showcase image upload failed: ${uploadError.message}`)
     } finally {
       setBusy(false)
     }
+  }
+
+  function updateShowcaseItem(index, key, value) {
+    setCard((current) => ({
+      ...current,
+      showcase_items: current.showcase_items.map((item, itemIndex) => (
+        itemIndex === index ? { ...item, [key]: value } : item
+      )),
+    }))
+  }
+
+  function moveShowcaseItem(index, offset) {
+    setCard((current) => {
+      const targetIndex = index + offset
+      if (targetIndex < 0 || targetIndex >= current.showcase_items.length) return current
+      const showcaseItems = [...current.showcase_items]
+      const [item] = showcaseItems.splice(index, 1)
+      showcaseItems.splice(targetIndex, 0, item)
+      return {
+        ...current,
+        showcase_items: showcaseItems,
+        showcase_images: showcaseImagePaths(showcaseItems),
+      }
+    })
+  }
+
+  function removeShowcaseItem(index) {
+    setCard((current) => {
+      const showcaseItems = current.showcase_items.filter((_, itemIndex) => itemIndex !== index)
+      return {
+        ...current,
+        showcase_items: showcaseItems,
+        showcase_images: showcaseImagePaths(showcaseItems),
+      }
+    })
   }
 
   async function applyCroppedImage(file, field) {
@@ -1603,6 +1691,14 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         setError('Add a full name before saving.')
         return
       }
+      if (!card.phone.trim()) {
+        setError('Add a phone number before saving.')
+        return
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(card.email.trim())) {
+        setError('Enter a valid email address before saving.')
+        return
+      }
       if (!slug) {
         setError('Choose a valid public URL slug.')
         return
@@ -1624,6 +1720,7 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         setError('That public URL is already in use. Choose another slug.')
         return
       }
+      const showcaseItems = normalizeShowcaseItems(card.showcase_items, card.showcase_images)
       const editablePayload = {
         full_name: card.full_name.trim(),
         job_title: card.job_title,
@@ -1632,8 +1729,8 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         profile_image: card.profile_image,
         company_logo: card.company_logo,
         cover_image: card.cover_image,
-        phone: card.phone,
-        email: card.email,
+        phone: card.phone.trim(),
+        email: card.email.trim(),
         whatsapp: card.whatsapp,
         website: card.website,
         address: card.address,
@@ -1642,7 +1739,8 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         theme_settings: normalizedCardThemeSettings(card.theme_settings),
         section_settings: card.section_settings,
         social_links: card.social_links,
-        showcase_images: card.showcase_images,
+        showcase_images: showcaseImagePaths(showcaseItems),
+        showcase_items: showcaseItems,
         slug,
         status: publish ? 'published' : unpublish ? 'draft' : card.status,
       }
@@ -1655,16 +1753,18 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         : requireSupabase().from('digital_cards').insert(payload).select('id, updated_at').single()
       const { data, error: saveError } = await request
       if (saveError) {
-        const missingShowcaseColumn = /showcase_images/i.test(saveError.message)
+        const missingShowcaseColumn = /showcase_images|showcase_items/i.test(saveError.message)
           && ['PGRST204', '42703'].includes(saveError.code)
         setError(saveError.code === '23505'
           ? 'That public URL is already in use. Choose another slug.'
           : missingShowcaseColumn
-            ? 'The database is missing Showcase support. In Supabase, run supabase/migrations/202610270001_add_showcase_images.sql, then save this card again.'
+            ? /showcase_items/i.test(saveError.message)
+              ? 'The database is missing per-photo Showcase details. Run supabase/migrations/202612030003_profile_contacts_and_showcase_details.sql, then save this card again.'
+              : 'The database is missing Showcase support. Run supabase/migrations/202610270001_add_showcase_images.sql, then save this card again.'
             : saveError.message)
         return
       }
-      const currentImages = [card.profile_image, card.company_logo, card.cover_image, ...(card.showcase_images || [])].filter(Boolean)
+      const currentImages = [card.profile_image, card.company_logo, card.cover_image, ...showcaseImagePaths(showcaseItems)].filter(Boolean)
       const obsoleteImages = [...new Set([...originalImages.current, ...uploadedImages.current])]
         .filter((path) => !currentImages.includes(path) && !safeWebUrl(path))
       if (obsoleteImages.length) {
@@ -1730,26 +1830,30 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
   const updateSocial = (index, key, value) => setCard((current) => ({ ...current, social_links: current.social_links.map((item, i) => i === index ? { ...item, [key]: value } : item) }))
   const publicUrl = publicCardUrl(fieldSlug(card.slug || 'your-name'))
   const editorTheme = normalizedTheme(card.theme_settings.theme)
+  const imageFields = [
+    ['profile_image', 'Profile photo'],
+    ...(card.theme_settings.profile_layout === 'large-profile' ? [] : [['cover_image', 'Cover photo (optional)']]),
+  ]
   if (loading) return <div className="empty-small"><span className="spinner" />Loading profile…</div>
   return <><PageTitle title={customerMode ? 'Edit your card' : editing ? 'Edit digital card' : 'Create a digital card'} subtitle={customerMode ? 'Personalize your profile while keeping your NFC link permanent.' : 'Add profile details, contact links, and a personal touch.'} action={<Link className="button button-outline" to={customerMode ? '/my-card' : '/admin/cards'}>{customerMode ? 'Back to my cards' : 'Cancel'}</Link>} />
     {error && <div className="form-error" role="alert">{error}</div>}{draftNotice && <div className="form-warning" role="status">{draftNotice}</div>}{success && <div className="form-success" role="status">{success} {card.status === 'published' && <Link target="_blank" rel="noreferrer" to={publicCardPath(card.slug)}>View profile <Icon name="external" size={13} /></Link>}</div>}
-    <form className="editor-grid" onSubmit={(event) => save(event, false)}>
+    <form id="card-editor-form" className="editor-grid" noValidate onSubmit={(event) => save(event, false)}>
       <fieldset className="editor-fieldset" disabled={busy}>
       <div className="editor-main">
         <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">01</span><div><h2>Profile and About</h2><p>Introduce the person behind this profile and add its business location.</p></div></div>
-          <div className="field-grid"><label className="field-full">Full name *<input value={card.full_name} onChange={(event) => update('full_name', event.target.value)} required maxLength="120" placeholder="e.g. Alex Santos" /></label><label>Professional title<input value={card.job_title} onChange={(event) => update('job_title', event.target.value)} maxLength="120" placeholder="e.g. Creative Director" /></label><label>Company or organization<input value={card.company} onChange={(event) => update('company', event.target.value)} maxLength="120" placeholder="e.g. Northstar Studio" /></label><label className="field-full">Short biography<textarea rows="4" maxLength="600" value={card.bio} onChange={(event) => update('bio', event.target.value)} placeholder="A few words about what you do and what matters to you." /></label><label className="field-full">Business location<input value={card.address} onChange={(event) => update('address', event.target.value)} placeholder="Street, city, country" /></label><label className="field-full">Google Maps link<input type="url" value={card.map_url} onChange={(event) => update('map_url', event.target.value)} placeholder="https://maps.google.com/..." /></label></div>
-          <div className="upload-grid">{[['profile_image', 'Profile photo'], ['company_logo', 'Company logo (optional)'], ['cover_image', 'Cover photo (optional)']].map(([field, label]) => <div className="upload-field" key={field}><span>{label}</span><label className={`upload-box${card[field] ? ' has-image' : ''}`}>{card[field] ? <MediaImage path={card[field]} alt={`${label} preview`} /> : <><b><Icon name="plus" size={17} /></b><small>Upload and crop</small></>}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => uploadImage(event, field)} /></label>{card[field] && <div className="image-actions"><button type="button" className="text-action" disabled={busy} onClick={() => recropImage(field)}>Recrop</button><button type="button" className="text-action danger-action upload-remove" disabled={busy} onClick={() => removeImage(field)}>Remove image</button></div>}</div>)}</div>
+          <div className="field-grid"><label className="field-full">Full name *<input value={card.full_name} onChange={(event) => update('full_name', event.target.value)} required maxLength="120" placeholder="e.g. Alex Santos" /></label><label>Professional title <small className="optional-label">(Optional)</small><input value={card.job_title} onChange={(event) => update('job_title', event.target.value)} maxLength="120" placeholder="e.g. Creative Director" /></label><label>Company or organization <small className="optional-label">(Optional)</small><input value={card.company} onChange={(event) => update('company', event.target.value)} maxLength="120" placeholder="e.g. Northstar Studio" /></label><label className="field-full">About / description <small className="optional-label">(Optional)</small><textarea rows="4" maxLength="600" value={card.bio} onChange={(event) => update('bio', event.target.value)} placeholder="A few words about what you do and what matters to you." /></label><label className="field-full">Business location <small className="optional-label">(Optional)</small><input value={card.address} onChange={(event) => update('address', event.target.value)} placeholder="Street, city, country" /></label><label className="field-full">Google Maps link <small className="optional-label">(Optional)</small><input type="url" value={card.map_url} onChange={(event) => update('map_url', event.target.value)} placeholder="https://maps.google.com/..." /></label></div>
+          <div className="upload-grid">{imageFields.map(([field, label]) => <div className="upload-field" key={field}><span>{label}</span><label className={`upload-box${card[field] ? ' has-image' : ''}`}>{card[field] ? <MediaImage path={card[field]} alt={`${label} preview`} /> : <><b><Icon name="plus" size={17} /></b><small>Upload and crop</small></>}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => uploadImage(event, field)} /></label>{card[field] && <div className="image-actions"><button type="button" className="text-action" disabled={busy} onClick={() => recropImage(field)}>Recrop</button><button type="button" className="text-action danger-action upload-remove" disabled={busy} onClick={() => removeImage(field)}>Remove image</button></div>}</div>)}</div>
         </section>
         <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">02</span><div><h2>Contact information</h2><p>Only the contact actions with details will appear on the public profile.</p></div></div>
-          <div className="field-grid"><label>Phone<input type="tel" value={card.phone} onChange={(event) => update('phone', event.target.value)} placeholder="+1 555 000 0000" /></label><label>Email<input type="email" value={card.email} onChange={(event) => update('email', event.target.value)} placeholder="hello@example.com" /></label><label>WhatsApp number<input type="tel" value={card.whatsapp} onChange={(event) => update('whatsapp', event.target.value)} placeholder="Include country code" /></label><label>Website<input type="url" value={card.website} onChange={(event) => update('website', event.target.value)} placeholder="https://example.com" /></label><label className="field-full">Booking or appointment URL<input type="url" value={card.booking_url} onChange={(event) => update('booking_url', event.target.value)} placeholder="https://..." /></label></div>
+          <div className="field-grid"><label>Phone number *<input type="tel" value={card.phone} onChange={(event) => update('phone', event.target.value)} required placeholder="+1 555 000 0000" /></label><label>Email address *<input type="email" value={card.email} onChange={(event) => update('email', event.target.value)} required placeholder="hello@example.com" /></label><label>WhatsApp number <small className="optional-label">(Optional)</small><input type="tel" value={card.whatsapp} onChange={(event) => update('whatsapp', event.target.value)} placeholder="Include country code" /></label><label>Website <small className="optional-label">(Optional)</small><input type="url" value={card.website} onChange={(event) => update('website', event.target.value)} placeholder="https://example.com" /></label><label className="field-full">Booking or appointment URL <small className="optional-label">(Optional)</small><input type="url" value={card.booking_url} onChange={(event) => update('booking_url', event.target.value)} placeholder="https://..." /></label></div>
         </section>
         <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">03</span><div><h2>Social profiles</h2><p>Enter each platform’s complete destination URL; messaging links are not guessed from usernames.</p></div><button type="button" className="button button-outline button-small" onClick={addSocial}><Icon name="plus" size={15} /> Add link</button></div>
-          {card.social_links.length === 0 ? <p className="form-hint">No social links added yet.</p> : card.social_links.map((social, index) => <div className="social-row" key={`${index}-${social.platform}`}><select value={social.platform} onChange={(event) => updateSocial(index, 'platform', event.target.value)} aria-label="Social platform">{SOCIAL_PLATFORMS.map((platform) => <option key={platform}>{platform}</option>)}</select><input type="url" value={social.url} onChange={(event) => updateSocial(index, 'url', event.target.value)} placeholder="https://…" aria-label="Social profile URL" /><input value={social.label || ''} onChange={(event) => updateSocial(index, 'label', event.target.value)} placeholder="Display label (optional)" aria-label="Social display label" /><button type="button" className="remove-link" aria-label="Remove social link" onClick={() => setCard((current) => ({ ...current, social_links: current.social_links.filter((_, i) => i !== index) }))}><Icon name="close" size={14} /></button></div>)}
+          {card.social_links.length === 0 ? <p className="form-hint">No social links added yet.</p> : card.social_links.map((social, index) => <div className="social-row" key={`${index}-${social.platform}`}><select value={social.platform} onChange={(event) => updateSocial(index, 'platform', event.target.value)} aria-label="Social platform">{SOCIAL_PLATFORMS.map((platform) => <option key={platform}>{platform}</option>)}</select><input type="url" value={social.url} onChange={(event) => updateSocial(index, 'url', event.target.value)} placeholder={`${social.platform} URL (Optional)`} aria-label={`${social.platform} profile URL (Optional)`} /><input value={social.label || ''} onChange={(event) => updateSocial(index, 'label', event.target.value)} placeholder="Display label (optional)" aria-label="Social display label" /><button type="button" className="remove-link" aria-label="Remove social link" onClick={() => setCard((current) => ({ ...current, social_links: current.social_links.filter((_, i) => i !== index) }))}><Icon name="close" size={14} /></button></div>)}
         </section>
-        <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">04</span><div><h2>Showcase</h2><p>Add up to six photos to highlight your work or business.</p></div></div>
-          <p className="form-hint">{card.showcase_images.length} of 6 photos</p>
-          {card.showcase_images.length > 0 && <div className="showcase-editor-grid">{card.showcase_images.map((path, index) => <div className="showcase-editor-item" key={`${path}-${index}`}><MediaImage path={path} alt={`Showcase photo ${index + 1}`} /><div className="showcase-editor-controls"><button type="button" className="text-action" disabled={busy || index === 0} onClick={() => setCard((current) => { const images = [...current.showcase_images]; [images[index - 1], images[index]] = [images[index], images[index - 1]]; return { ...current, showcase_images: images } })} aria-label={`Move photo ${index + 1} left`}><Icon name="leftArrow" size={14} /></button><button type="button" className="text-action" disabled={busy || index === card.showcase_images.length - 1} onClick={() => setCard((current) => { const images = [...current.showcase_images]; [images[index], images[index + 1]] = [images[index + 1], images[index]]; return { ...current, showcase_images: images } })} aria-label={`Move photo ${index + 1} right`}><Icon name="arrow" size={14} /></button><label className="text-action showcase-replace">Replace<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={busy} onChange={(event) => uploadShowcaseImage(event, index)} /></label><button type="button" className="text-action danger-action" disabled={busy} onClick={() => { if (!window.confirm('Remove this showcase photo?')) return; setCard((current) => ({ ...current, showcase_images: current.showcase_images.filter((_, itemIndex) => itemIndex !== index) })) }}>Remove</button></div></div>)}</div>}
-          {card.showcase_images.length < 6 && <label className="button button-outline button-small showcase-add"><Icon name="plus" size={15} /> Add photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={busy} onChange={(event) => uploadShowcaseImage(event)} /></label>}
+        <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">04</span><div><h2>Showcase <small className="optional-label">(Optional)</small></h2><p>Add up to six photos to highlight your work or business.</p></div></div>
+          <p className="form-hint">{card.showcase_items.length} of 6 photos</p>
+          {card.showcase_items.length > 0 && <div className="showcase-editor-grid">{card.showcase_items.map((item, index) => <div className="showcase-editor-item" key={`${item.image}-${index}`}><MediaImage path={item.image} alt={`Showcase photo ${index + 1}`} /><div className="showcase-editor-controls"><strong>Photo {index + 1}</strong><button type="button" className="text-action" disabled={busy || index === 0} onClick={() => moveShowcaseItem(index, -1)} aria-label={`Move photo ${index + 1} left`}><Icon name="leftArrow" size={14} /></button><button type="button" className="text-action" disabled={busy || index === card.showcase_items.length - 1} onClick={() => moveShowcaseItem(index, 1)} aria-label={`Move photo ${index + 1} right`}><Icon name="arrow" size={14} /></button><label className="text-action showcase-replace">Replace<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={busy} onChange={(event) => uploadShowcaseImage(event, index)} /></label><button type="button" className="text-action danger-action" disabled={busy} onClick={() => { if (!window.confirm('Remove this showcase photo and its title and description?')) return; removeShowcaseItem(index) }}>Remove</button></div><div className="showcase-photo-fields"><label>Title <small className="optional-label">(Optional)</small><input value={item.title} onChange={(event) => updateShowcaseItem(index, 'title', event.target.value)} maxLength="100" placeholder="Photo title" /></label><label>Description <small className="optional-label">(Optional)</small><textarea rows="3" value={item.description} onChange={(event) => updateShowcaseItem(index, 'description', event.target.value)} maxLength="300" placeholder="A short description" /></label></div></div>)}</div>}
+          {card.showcase_items.length < 6 && <label className="button button-outline button-small showcase-add"><Icon name="plus" size={15} /> Add photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={busy} onChange={(event) => uploadShowcaseImage(event)} /></label>}
           <p className="form-hint">JPEG, PNG, WebP, or GIF; maximum 5 MB per photo. Reordering is saved with the card.</p>
         </section>
         <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">05</span><div><h2>{customerMode ? 'Permanent card URL' : 'Public URL'}</h2><p>{customerMode ? 'This permanent link is programmed into your NFC card and will not change.' : 'This short link is used by the profile, QR code, and NFC card.'}</p></div></div>
@@ -1758,11 +1862,8 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
       </div>
       <aside className="editor-side">
         <section className="panel editor-panel appearance-editor">
-          <div className="editor-section-heading"><span className="editor-section-icon">06</span><div><h2>Card appearance</h2><p>Choose an accent and style; SynTap adapts contrast for each theme.</p></div></div>
-          <label>Theme<select value={editorTheme} onChange={(event) => updateTheme('theme', event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="liquid-glass">Liquid Glass</option></select></label>
-          <label>Profile layout<select value={card.theme_settings.profile_layout === 'large-profile' ? 'large-profile' : 'standard'} onChange={(event) => updateTheme('profile_layout', event.target.value)}><option value="standard">Standard</option><option value="large-profile">Large Profile</option></select></label>
-          <label className="accent-color-control">Accent color<input type="color" value={card.theme_settings.primary} onChange={(event) => updateTheme('primary', event.target.value)} /></label>
-          <label>Button style<select value={normalizedButtonStyle(card.theme_settings.button_appearance)} onChange={(event) => updateTheme('button_appearance', event.target.value)}><option value="soft">Soft</option><option value="outline">Outline</option><option value="glass">Liquid Glass</option><option value="gradient">Solid Gradient</option></select></label>
+          <div className="editor-section-heading"><span className="editor-section-icon">06</span><div><h2>Button Style</h2><p>Choose how your contact actions look and arrange.</p></div></div>
+          <label>Button appearance<select value={normalizedButtonStyle(card.theme_settings.button_appearance)} onChange={(event) => updateTheme('button_appearance', event.target.value)}><option value="soft">Soft</option><option value="outline">Outline</option><option value="gradient">Solid Gradient</option>{card.theme_settings.button_appearance === 'glass' && <option value="glass" disabled>Previously saved style</option>}</select></label>
           <label>Button shape<select value={card.theme_settings.button_shape === 'pill' ? 'pill' : 'rounded'} onChange={(event) => updateTheme('button_shape', event.target.value)}><option value="rounded">Rounded</option><option value="pill">Pill</option></select></label>
           <div className="button-layout-setting"><span>Button layout</span><div className="button-layout-options" role="radiogroup" aria-label="Button layout">
             {['default', 'two-column'].map((layout) => <button key={layout} type="button" className={`button-layout-option${(card.theme_settings.button_layout || 'default') === layout ? ' selected' : ''}`} role="radio" aria-checked={(card.theme_settings.button_layout || 'default') === layout} onClick={() => updateTheme('button_layout', layout)}>
@@ -1770,34 +1871,24 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
             </button>)}
           </div></div>
         </section>
-        <section className="panel editor-panel live-preview-panel">
-          <div className="editor-section-heading"><span className="editor-section-icon"><Icon name="external" size={14} /></span><div><h2>Live preview</h2><p>Updates as you edit this profile.</p></div></div>
-          <div className={`editor-card-preview editor-theme-${editorTheme}${card.theme_settings.alignment === 'left' ? ' editor-preview-left' : ''}${card.theme_settings.profile_layout === 'large-profile' ? ' editor-profile-large' : ''}`} style={{ '--card-accent': card.theme_settings.primary, '--card-accent-icon': accessibleAccent(card.theme_settings.primary, editorTheme), '--accent-foreground': readableTextColor(card.theme_settings.primary) }}>
-            <div className={`editor-preview-cover${card.cover_image ? ' editor-preview-has-cover' : ''}`}>{card.cover_image && <MediaImage path={card.cover_image} alt="" />}</div>
-            <div className="editor-preview-content">
-              {card.theme_settings.profile_layout === 'large-profile' ? <div className="editor-preview-hero">
-                <div className="editor-preview-avatar">{card.profile_image ? <MediaImage path={card.profile_image} alt="" /> : <span>{card.full_name.slice(0, 1) || '?'}</span>}</div>
-              </div> : <>
-                <div className="editor-preview-avatar">{card.profile_image ? <MediaImage path={card.profile_image} alt="" /> : <span>{card.full_name.slice(0, 1) || '?'}</span>}</div>
-                <strong>{card.full_name || 'Your name'}</strong>{card.job_title && <small>{card.job_title}</small>}{card.company && <b>{card.company}</b>}
-              </>}
-              {card.theme_settings.profile_layout === 'large-profile' && <div className="editor-preview-identity">
-                <strong>{card.full_name || 'Your name'}</strong>
-                {card.job_title && <span className="editor-preview-identity-row">{card.job_title}</span>}
-                {card.company && <span className="editor-preview-identity-row editor-preview-company">{card.company}</span>}
-              </div>}
-              {card.bio && card.theme_settings.profile_layout !== 'large-profile' && <p>{card.bio}</p>}
-              <div className={`editor-preview-actions preview-style-${normalizedButtonStyle(card.theme_settings.button_appearance)}${card.theme_settings.button_layout === 'two-column' ? ' editor-preview-two-column' : ''}${card.theme_settings.button_shape === 'pill' ? ' editor-preview-shape-pill' : ''}`}><span className="editor-preview-button preview-primary">Save contact</span><span className="editor-preview-button">Call</span><span className="editor-preview-button">Email</span><span className="editor-preview-button">Website</span></div>
-            </div>
-          </div>
-        </section>
-        <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">07</span><div><h2>Profile sections</h2><p>Choose which optional sections appear.</p></div></div>
+        <section className="panel editor-panel appearance-editor">
+          <div className="editor-section-heading"><span className="editor-section-icon">07</span><div><h2>Profile Layout</h2><p>Choose a visual theme, profile layout, and sections to show.</p></div></div>
+          <label>Theme<select value={editorTheme} onChange={(event) => updateTheme('theme', event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="liquid-glass">Liquid Glass</option></select></label>
+          <label>Profile layout<select value={card.theme_settings.profile_layout === 'standard' ? 'standard' : 'large-profile'} onChange={(event) => updateTheme('profile_layout', event.target.value)}><option value="standard">Standard</option><option value="large-profile">Large Profile</option></select></label>
           {Object.entries({ about: 'About', contact: 'Contact details', social: 'Social profiles', location: 'Business location', booking: 'Booking', showcase: 'Showcase' }).map(([key, label]) => <label className="toggle-row" key={key}><span>{label}</span><input type="checkbox" checked={Boolean(card.section_settings[key])} onChange={(event) => updateSection(key, event.target.checked)} /></label>)}
         </section>
-        <section className="publish-card"><span className="publish-dot" /><strong>{card.status === 'published' ? 'Published profile' : 'Saved as draft'}</strong><p>{card.status === 'published' ? 'Your card is publicly available at its permanent URL.' : 'Only published cards can be viewed by visitors.'}</p><button type="button" className="button button-yellow full-button" disabled={busy || !card.full_name} onClick={(event) => save(event, true)}>{busy ? 'Saving…' : card.status === 'published' ? 'Save and publish' : 'Publish profile'} <Icon name="arrow" size={16} /></button><button type="submit" className="button button-outline full-button" disabled={busy}>{busy ? 'Saving…' : 'Save draft'}</button>{customerMode && card.status === 'published' && <button type="button" className="button button-outline full-button" disabled={busy} onClick={(event) => save(event, false, true)}>Unpublish card</button>}<button type="button" className="text-action danger-action discard-draft" disabled={busy} onClick={discardDraft}>Discard unsaved changes</button><small className="draft-storage-note">Text and uploaded image references are saved in this browser session. If an image upload has not completed, select it again after a reload.</small></section>
+        <section className="panel editor-panel appearance-editor">
+          <div className="editor-section-heading"><span className="editor-section-icon">08</span><div><h2>Accent Color</h2><p>Pick a warm accent; text contrast adjusts for readability.</p></div></div>
+          <label className="accent-color-control">Accent color<input type="color" value={card.theme_settings.primary} onChange={(event) => updateTheme('primary', event.target.value)} /></label>
+        </section>
+        <section className="panel live-preview-panel">
+          <div className="editor-section-heading"><span className="editor-section-icon"><Icon name="external" size={14} /></span><div><h2>Live preview</h2><p>Matches the public card and updates as you edit.</p></div></div>
+          <div className="editor-live-preview"><PublicCardRender card={card} preview /></div>
+        </section>
       </aside>
       </fieldset>
     </form>
+    <section className="publish-card editor-publish-actions"><span className="publish-dot" /><strong>{card.status === 'published' ? 'Published profile' : 'Saved as draft'}</strong><p>{card.status === 'published' ? 'Your card is publicly available at its permanent URL.' : 'Only published cards can be viewed by visitors.'}</p><div className="editor-publish-buttons"><button type="button" className="button button-yellow full-button" disabled={busy || !card.full_name} onClick={(event) => save(event, true)}>{busy ? 'Saving…' : card.status === 'published' ? 'Save and publish' : 'Publish profile'} <Icon name="arrow" size={16} /></button><button type="submit" form="card-editor-form" className="button button-outline full-button" disabled={busy}>{busy ? 'Saving…' : 'Save draft'}</button>{customerMode && card.status === 'published' && <button type="button" className="button button-outline full-button" disabled={busy} onClick={(event) => save(event, false, true)}>Unpublish card</button>}<button type="button" className="text-action danger-action discard-draft" disabled={busy} onClick={discardDraft}>Discard unsaved changes</button></div><small className="draft-storage-note">Text and uploaded image references are saved in this browser session. If an image upload has not completed, select it again after a reload.</small></section>
     {crop && <ImageCropDialog file={crop.file} field={crop.field} onCancel={() => setCrop(null)} onApply={(file) => applyCroppedImage(file, crop.field)} />}
   </>
 }
@@ -1887,7 +1978,8 @@ function normalizedButtonStyle(style) {
   if (style === 'gradient') return 'gradient'
   if (style === 'glass') return 'glass'
   if (style === 'outline') return 'outline'
-  return 'soft'
+  if (style === 'soft') return 'soft'
+  return 'gradient'
 }
 
 function normalizedCardThemeSettings(settings = {}) {
@@ -1899,7 +1991,7 @@ function normalizedCardThemeSettings(settings = {}) {
     button_shape: settings.button_shape === 'pill' ? 'pill' : 'rounded',
     alignment: settings.alignment === 'left' ? 'left' : 'center',
     button_layout: settings.button_layout === 'two-column' ? 'two-column' : 'default',
-    profile_layout: settings.profile_layout === 'large-profile' ? 'large-profile' : 'standard',
+    profile_layout: settings.profile_layout === 'standard' ? 'standard' : 'large-profile',
   }
 }
 
@@ -1929,13 +2021,172 @@ function socialBrand(platform) {
   return brands[String(platform || '').toLowerCase()] || { icon: 'link', color: '#555555' }
 }
 
+function ShowcaseGallery({ items, mediaUrls = {}, preview = false }) {
+  const trackRef = useRef(null)
+  const dragStart = useRef(null)
+  const galleryKey = items.map((item) => item.image).join('\u0000')
+  const [selection, setSelection] = useState({ galleryKey, index: 0 })
+  const activeIndex = selection.galleryKey === galleryKey ? selection.index : 0
+
+  useEffect(() => {
+    if (trackRef.current) trackRef.current.scrollTo({ left: 0 })
+  }, [galleryKey])
+
+  function setActiveIndex(index) {
+    setSelection({ galleryKey, index })
+  }
+
+  function updateActiveIndex(event) {
+    const track = event.currentTarget
+    if (!track.clientWidth) return
+    setActiveIndex(Math.max(0, Math.min(items.length - 1, Math.round(track.scrollLeft / track.clientWidth))))
+  }
+
+  function goTo(index) {
+    const track = trackRef.current
+    if (!track) return
+    setActiveIndex(index)
+    track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' })
+  }
+
+  function startMouseDrag(event) {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return
+    dragStart.current = { x: event.clientX, scrollLeft: event.currentTarget.scrollLeft }
+    event.currentTarget.classList.add('dragging')
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function moveMouseDrag(event) {
+    if (!dragStart.current) return
+    event.currentTarget.scrollLeft = dragStart.current.scrollLeft - (event.clientX - dragStart.current.x)
+  }
+
+  function endMouseDrag(event) {
+    dragStart.current = null
+    event.currentTarget.classList.remove('dragging')
+  }
+
+  return <section className="public-showcase" aria-label="Showcase gallery">
+    <h2 className="public-actions-title">Showcase</h2>
+    <div className="public-showcase-carousel">
+      <div
+        ref={trackRef}
+        className="public-showcase-track"
+        aria-label="Showcase photos"
+        onScroll={updateActiveIndex}
+        onPointerDown={startMouseDrag}
+        onPointerMove={moveMouseDrag}
+        onPointerUp={endMouseDrag}
+        onPointerCancel={endMouseDrag}
+      >
+        {items.map((item, index) => <figure className="public-showcase-slide" key={`${item.image}-${index}`} role="group" aria-roledescription="slide" aria-label={`Photo ${index + 1} of ${items.length}`}>
+          <MediaImage path={item.image} alt={item.title || `Showcase photo ${index + 1}`} signedUrl={mediaUrls[item.image]} draggable={false} />
+          {(item.title.trim() || item.description.trim()) && <figcaption className="public-showcase-caption">
+            {item.title.trim() && <strong>{item.title}</strong>}
+            {item.description.trim() && <p>{item.description}</p>}
+          </figcaption>}
+        </figure>)}
+      </div>
+      {items.length > 1 && <>
+        <button type="button" className="showcase-carousel-arrow previous" onClick={() => goTo(Math.max(0, activeIndex - 1))} disabled={preview || activeIndex === 0} tabIndex={preview ? -1 : undefined} aria-label="Previous showcase photo"><Icon name="leftArrow" size={18} /></button>
+        <button type="button" className="showcase-carousel-arrow next" onClick={() => goTo(Math.min(items.length - 1, activeIndex + 1))} disabled={preview || activeIndex === items.length - 1} tabIndex={preview ? -1 : undefined} aria-label="Next showcase photo"><Icon name="arrow" size={18} /></button>
+        <div className="public-showcase-pagination" role="group" aria-label="Choose showcase photo">
+          {items.map((item, index) => <button key={`${item.image}-dot-${index}`} type="button" className={`showcase-pagination-dot${index === activeIndex ? ' active' : ''}`} onClick={() => goTo(index)} disabled={preview} tabIndex={preview ? -1 : undefined} aria-label={`Show photo ${index + 1}`} aria-current={index === activeIndex ? 'true' : undefined} />)}
+        </div>
+      </>}
+    </div>
+  </section>
+}
+
+function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = () => {} }) {
+  const [loadedCoverPath, setLoadedCoverPath] = useState('')
+  const sections = { ...DEFAULT_SECTIONS, ...card.section_settings }
+  const theme = normalizedCardThemeSettings(card.theme_settings || {})
+  const themeName = normalizedTheme(theme.theme)
+  const fullName = card.full_name?.trim() || 'Your name'
+  const jobTitle = card.job_title?.trim()
+  const companyName = card.company?.trim()
+  const bio = card.bio?.trim()
+  const phone = card.phone?.trim()
+  const email = card.email?.trim()
+  const website = safeWebUrl(card.website)
+  const mapUrl = isGoogleMapsUrl(card.map_url)
+    ? safeWebUrl(card.map_url)
+    : card.address?.trim() ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(card.address.trim())}` : null
+  const locationLabel = card.address?.trim() || ''
+  const booking = safeWebUrl(card.booking_url)
+  const whatsapp = card.whatsapp?.replace(/\D/g, '')
+  const phoneNumber = phone?.replace(/[^\d+]/g, '')
+  const socials = (card.social_links || []).filter((item) => safeWebUrl(item.url))
+  const showcaseItems = normalizeShowcaseItems(card.showcase_items, card.showcase_images)
+  const buttonStyle = normalizedButtonStyle(theme.button_appearance)
+  const buttonShape = theme.button_shape === 'pill' ? 'pill' : 'rounded'
+  const largeProfile = theme.profile_layout === 'large-profile'
+  const showCover = !largeProfile && Boolean(card.cover_image?.trim())
+  const themeAccent = accessibleAccent(theme.primary || DEFAULT_THEME_SETTINGS.primary, themeName)
+  const style = {
+    '--card-accent': theme.primary || DEFAULT_THEME_SETTINGS.primary,
+    '--card-accent-icon': themeAccent,
+    '--accent-foreground': readableTextColor(theme.primary || DEFAULT_THEME_SETTINGS.primary),
+  }
+  const hasCover = Boolean(showCover && loadedCoverPath === card.cover_image)
+
+  async function share() {
+    const url = preview ? publicCardUrl(card.slug) : window.location.href
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: card.full_name, text: `Connect with ${card.full_name}`, url })
+        onNotice('Profile shared.')
+      } else {
+        await copyText(url)
+        onNotice('Profile link copied.')
+      }
+    } catch (shareError) {
+      if (shareError.name !== 'AbortError') onNotice(`Sharing failed: ${shareError.message}`)
+    }
+  }
+
+  return <div className={`public-card-page public-theme-${themeName}${themeName === 'dark' ? ' public-dark' : ''}${preview ? ' public-card-preview-mode' : ''}`} style={style}>
+    <div className={`public-card-wrap${largeProfile ? ' public-card-wrap-large' : ''}`}><article className={`public-profile public-button-${buttonStyle} public-button-shape-${buttonShape}${theme.button_layout === 'two-column' ? ' public-layout-two-column' : ''}${largeProfile ? ' public-profile-large' : ''}${hasCover ? ' has-cover' : ' no-cover'}${theme.alignment === 'left' ? ' align-left' : ''}`}>
+      {showCover && <PublicCover key={card.cover_image} path={card.cover_image} alt={`${fullName} cover`} signedUrl={mediaUrls[card.cover_image]} onLoad={() => setLoadedCoverPath(card.cover_image)} onError={() => setLoadedCoverPath('')} />}
+      <div className="public-profile-body">{largeProfile ? <>
+        <div className="public-profile-hero"><PublicProfilePhoto path={card.profile_image} name={fullName} signedUrl={mediaUrls[card.profile_image]} /></div>
+        <div className="public-profile-identity"><h1>{fullName}</h1>{(jobTitle || companyName) && <div className="public-identity-meta">
+          {jobTitle && <div className="public-identity-detail"><p className="public-job">{jobTitle}</p></div>}
+          {companyName && <div className="public-identity-detail"><p className="public-company">{companyName}</p></div>}
+        </div>}</div>
+      </> : <>
+        <PublicProfilePhoto path={card.profile_image} name={fullName} signedUrl={mediaUrls[card.profile_image]} />
+        <h1>{fullName}</h1>{(jobTitle || companyName) && <div className="public-identity-meta">{jobTitle && <p className="public-job">{jobTitle}</p>}{companyName && <p className="public-company">{companyName}</p>}</div>}
+      </>}
+        {sections.about && bio && <p className="public-bio">{bio}</p>}
+        <div className={`public-actions${theme.button_layout === 'two-column' ? ' public-actions-two-column' : ''}`}>
+          <button type="button" className="public-action public-primary-action" onClick={preview ? undefined : () => makeVcard(card)} tabIndex={preview ? -1 : undefined}><span className="public-action-icon"><Icon name="personPlus" size={18} /></span><span className="public-action-copy"><strong>Save contact</strong><small>Add {fullName} to your contacts</small></span><Icon name="arrow" size={16} /></button>
+          {sections.contact && phoneNumber && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`tel:${phoneNumber}`}><span className="public-action-icon"><Icon name="phone" size={18} /></span><span className="public-action-copy"><strong>Call</strong><small>{phone}</small></span><Icon name="arrow" size={16} /></a>}
+          {sections.contact && phoneNumber && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`sms:${phoneNumber}`}><span className="public-action-icon"><Icon name="sms" size={18} /></span><span className="public-action-copy"><strong>Text / SMS</strong><small>Message {fullName}</small></span><Icon name="arrow" size={16} /></a>}
+          {sections.contact && email && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`mailto:${email}`}><span className="public-action-icon"><Icon name="email" size={18} /></span><span className="public-action-copy"><strong>Email</strong><small>{email}</small></span><Icon name="arrow" size={16} /></a>}
+          {sections.contact && whatsapp && <a className="public-action" tabIndex={preview ? -1 : undefined} href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="whatsapp" size={18} /></span><span className="public-action-copy"><strong>WhatsApp</strong><small>Message {fullName}</small></span><Icon name="arrow" size={16} /></a>}
+          {sections.contact && website && <a className="public-action" tabIndex={preview ? -1 : undefined} href={website} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="external" size={18} /></span><span className="public-action-copy"><strong>Visit website</strong><small>{new URL(website).hostname}</small></span><Icon name="arrow" size={16} /></a>}
+          {sections.booking && booking && <a className="public-action" tabIndex={preview ? -1 : undefined} href={booking} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="calendar" size={18} /></span><span className="public-action-copy"><strong>Book an appointment</strong><small>Choose a time to connect</small></span><Icon name="arrow" size={16} /></a>}
+          {sections.location && (locationLabel || mapUrl) && <a className="public-action public-directions-action" tabIndex={preview ? -1 : undefined} href={mapUrl} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="location" size={18} /></span><span className="public-action-copy"><strong>Get directions</strong><small>{locationLabel || 'Open business location in Google Maps'}</small></span><Icon name="arrow" size={16} /></a>}
+        </div>
+        {sections.social && socials.length > 0 && <section className={`public-social-list${theme.button_layout === 'two-column' ? ' public-social-two-column' : ''}`} aria-label="Social media and links"><h2 className="public-actions-title">Connect With Me</h2><p className="public-actions-hint">Choose a platform to connect with {fullName}.</p>{socials.map((social, index) => {
+          const brand = socialBrand(social.platform)
+          const socialColor = themeName === 'dark' ? (brand.darkColor || brand.color) : brand.color
+          return <a key={`${social.platform}-${index}`} className="public-action public-social-action" style={{ '--social-color': socialColor }} href={safeWebUrl(social.url)} tabIndex={preview ? -1 : undefined} target="_blank" rel="noopener noreferrer"><span className="public-action-icon public-social-icon"><Icon name={brand.icon} size={19} /></span><span className="public-action-copy"><strong>{social.label?.trim() || social.platform}</strong><small>Open {social.platform} link</small></span><Icon name="arrow" size={16} /></a>
+        })}</section>}
+        {sections.showcase && showcaseItems.length > 0 && <ShowcaseGallery items={showcaseItems} mediaUrls={mediaUrls} preview={preview} />}
+        <button type="button" className="public-action public-share-action" onClick={preview ? undefined : share} tabIndex={preview ? -1 : undefined}><span className="public-action-icon"><Icon name="share" size={16} /></span><span className="public-action-copy"><strong>Share profile</strong><small>Send this profile to someone</small></span><Icon name="arrow" size={14} /></button>
+      </div>
+    </article></div>
+  </div>
+}
+
 function PublicCardPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
   const [card, setCard] = useState(null)
   const [mediaUrls, setMediaUrls] = useState({})
-  const [loadedCoverPath, setLoadedCoverPath] = useState('')
-  const [showcaseIndex, setShowcaseIndex] = useState(null)
   const [loading, setLoading] = useState(Boolean(supabase))
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -1987,11 +2238,12 @@ function PublicCardPage() {
         setCard(data)
         setMediaUrls({})
         setError('')
+        const theme = normalizedCardThemeSettings(data.theme_settings || {})
+        const showcaseItems = normalizeShowcaseItems(data.showcase_items, data.showcase_images)
         const mediaPaths = [...new Set([
           data.profile_image,
-          data.company_logo,
-          data.cover_image,
-          ...(Array.isArray(data.showcase_images) ? data.showcase_images : []),
+          ...(theme.profile_layout === 'large-profile' ? [] : [data.cover_image]),
+          ...showcaseImagePaths(showcaseItems),
         ].filter((path) => typeof path === 'string' && path.trim() && !safeWebUrl(path)))]
         if (mediaPaths.length) {
           requireSupabase().storage.from('card-media').createSignedUrls(mediaPaths, 3600).then(({ data: signedUrls, error: signedUrlError }) => {
@@ -2061,93 +2313,9 @@ function PublicCardPage() {
   useEffect(() => {
     if (card) document.title = `${card.full_name}${card.company ? ` · ${card.company}` : ''}`
   }, [card])
-  useEffect(() => {
-    if (showcaseIndex === null) return undefined
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setShowcaseIndex(null)
-      if (event.key === 'ArrowLeft') setShowcaseIndex((index) => (index + (card.showcase_images.length - 1)) % card.showcase_images.length)
-      if (event.key === 'ArrowRight') setShowcaseIndex((index) => (index + 1) % card.showcase_images.length)
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [showcaseIndex, card])
-  async function share() {
-    const url = window.location.href
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: card.full_name, text: `Connect with ${card.full_name}`, url })
-        setNotice('Profile shared.')
-      }
-      else {
-        await copyText(url)
-        setNotice('Profile link copied.')
-      }
-    } catch (shareError) {
-      if (shareError.name !== 'AbortError') setNotice(`Sharing failed: ${shareError.message}`)
-    }
-  }
   if (loading) return <div className="full-loader"><span className="spinner" />Loading profile…</div>
   if (error || !card) return <div className="not-found"><span className="section-kicker">PROFILE NOT AVAILABLE</span><h1>This card isn't here.</h1><p>{!supabase ? 'This profile service is not connected yet.' : error || 'This digital card could not be found.'}</p></div>
-  const sections = { ...DEFAULT_SECTIONS, ...card.section_settings }
-  const theme = normalizedCardThemeSettings(card.theme_settings || {})
-  const website = safeWebUrl(card.website)
-  const mapUrl = isGoogleMapsUrl(card.map_url)
-    ? safeWebUrl(card.map_url)
-    : card.address.trim() ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(card.address.trim())}` : null
-  const locationLabel = card.address.trim()
-  const booking = safeWebUrl(card.booking_url)
-  const whatsapp = card.whatsapp?.replace(/\D/g, '')
-  const phoneNumber = card.phone?.replace(/[^\d+]/g, '')
-  const socials = (card.social_links || []).filter((item) => safeWebUrl(item.url))
-  const showcaseImages = Array.isArray(card.showcase_images) ? card.showcase_images : []
-  const themeName = normalizedTheme(theme.theme)
-  const buttonStyle = normalizedButtonStyle(theme.button_appearance)
-  const buttonShape = theme.button_shape === 'pill' ? 'pill' : 'rounded'
-  const largeProfile = theme.profile_layout === 'large-profile'
-  const themeAccent = accessibleAccent(theme.primary || DEFAULT_THEME_SETTINGS.primary, themeName)
-  const style = {
-    '--card-accent': theme.primary || DEFAULT_THEME_SETTINGS.primary,
-    '--card-accent-icon': themeAccent,
-    '--accent-foreground': readableTextColor(theme.primary || DEFAULT_THEME_SETTINGS.primary),
-  }
-  const hasCover = Boolean(card.cover_image?.trim() && loadedCoverPath === card.cover_image)
-  return <div className={`public-card-page public-theme-${themeName}${themeName === 'dark' ? ' public-dark' : ''}`} style={style}>
-    <div className={`public-card-wrap${largeProfile ? ' public-card-wrap-large' : ''}`}><article className={`public-profile public-button-${buttonStyle} public-button-shape-${buttonShape}${theme.button_layout === 'two-column' ? ' public-layout-two-column' : ''}${largeProfile ? ' public-profile-large' : ''}${hasCover ? ' has-cover' : ' no-cover'}${theme.alignment === 'left' ? ' align-left' : ''}`}>
-      {card.cover_image?.trim() && <PublicCover key={card.cover_image} path={card.cover_image} alt={`${card.full_name} cover`} signedUrl={mediaUrls[card.cover_image] || ''} onLoad={() => setLoadedCoverPath(card.cover_image)} onError={() => setLoadedCoverPath('')} />}
-      <div className="public-profile-body">{largeProfile ? <>
-        <div className="public-profile-hero"><PublicProfilePhoto path={card.profile_image} name={card.full_name} signedUrl={mediaUrls[card.profile_image] || ''} /></div>
-        <div className="public-profile-identity"><h1>{card.full_name}</h1>{(card.job_title || card.company) && <div className="public-identity-meta">
-          {card.job_title && <div className="public-identity-detail"><p className="public-job">{card.job_title}</p></div>}
-          {card.company && <div className="public-identity-detail"><p className="public-company">{card.company}</p></div>}
-        </div>}</div>
-      </> : <>
-        <PublicProfilePhoto path={card.profile_image} name={card.full_name} signedUrl={mediaUrls[card.profile_image] || ''} />
-        <h1>{card.full_name}</h1>{(card.job_title || card.company) && <div className="public-identity-meta">{card.job_title && <p className="public-job">{card.job_title}</p>}{card.company && <p className="public-company">{card.company}</p>}</div>}
-      </>}
-        {card.company_logo && <MediaImage className="company-logo" path={card.company_logo} alt={card.company || 'Company logo'} signedUrl={mediaUrls[card.company_logo] || ''} />}
-        {!largeProfile && sections.about && card.bio && <p className="public-bio">{card.bio}</p>}
-        <div className={`public-actions${theme.button_layout === 'two-column' ? ' public-actions-two-column' : ''}`}>
-          <button className="public-action public-primary-action" onClick={() => makeVcard(card)}><span className="public-action-icon"><Icon name="personPlus" size={18} /></span><span className="public-action-copy"><strong>Save contact</strong><small>Add {card.full_name} to your contacts</small></span><Icon name="arrow" size={16} /></button>
-          {sections.contact && phoneNumber && <a className="public-action" href={`tel:${phoneNumber}`}><span className="public-action-icon"><Icon name="phone" size={18} /></span><span className="public-action-copy"><strong>Call</strong><small>{card.phone}</small></span><Icon name="arrow" size={16} /></a>}
-          {sections.contact && phoneNumber && <a className="public-action" href={`sms:${phoneNumber}`}><span className="public-action-icon"><Icon name="sms" size={18} /></span><span className="public-action-copy"><strong>Text / SMS</strong><small>Message {card.full_name}</small></span><Icon name="arrow" size={16} /></a>}
-          {sections.contact && card.email && <a className="public-action" href={`mailto:${card.email}`}><span className="public-action-icon"><Icon name="email" size={18} /></span><span className="public-action-copy"><strong>Email</strong><small>{card.email}</small></span><Icon name="arrow" size={16} /></a>}
-          {sections.contact && card.whatsapp && whatsapp && <a className="public-action" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="whatsapp" size={18} /></span><span className="public-action-copy"><strong>WhatsApp</strong><small>Message {card.full_name}</small></span><Icon name="arrow" size={16} /></a>}
-          {sections.contact && website && <a className="public-action" href={website} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="external" size={18} /></span><span className="public-action-copy"><strong>Visit website</strong><small>{new URL(website).hostname}</small></span><Icon name="arrow" size={16} /></a>}
-          {sections.booking && booking && <a className="public-action" href={booking} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="calendar" size={18} /></span><span className="public-action-copy"><strong>Book an appointment</strong><small>Choose a time to connect</small></span><Icon name="arrow" size={16} /></a>}
-          {sections.location && (locationLabel || mapUrl) && <a className="public-action public-directions-action" href={mapUrl} target="_blank" rel="noopener noreferrer"><span className="public-action-icon"><Icon name="location" size={18} /></span><span className="public-action-copy"><strong>Get directions</strong><small>{locationLabel || 'Open business location in Google Maps'}</small></span><Icon name="arrow" size={16} /></a>}
-        </div>
-        {sections.social && socials.length > 0 && <section className={`public-social-list${theme.button_layout === 'two-column' ? ' public-social-two-column' : ''}`} aria-label="Social media and links"><h2 className="public-actions-title">Connect With Me</h2><p className="public-actions-hint">Choose a platform to connect with {card.full_name}.</p>{socials.map((social, index) => {
-          const brand = socialBrand(social.platform)
-          const socialColor = themeName === 'dark' ? (brand.darkColor || brand.color) : brand.color
-          return <a key={`${social.platform}-${index}`} className="public-action public-social-action" style={{ '--social-color': socialColor }} href={safeWebUrl(social.url)} target="_blank" rel="noopener noreferrer"><span className="public-action-icon public-social-icon"><Icon name={brand.icon} size={19} /></span><span className="public-action-copy"><strong>{social.label || social.platform}</strong><small>Open {social.platform} link</small></span><Icon name="arrow" size={16} /></a>
-        })}</section>}
-        {sections.showcase && showcaseImages.length > 0 && <section className="public-showcase" aria-label="Showcase gallery"><h2 className="public-actions-title">Showcase</h2><div className="public-showcase-grid">{showcaseImages.map((path, index) => <button type="button" className="public-showcase-photo" key={`${path}-${index}`} onClick={() => setShowcaseIndex(index)} aria-label={`View showcase photo ${index + 1}`}><MediaImage path={path} alt={`${card.full_name} showcase ${index + 1}`} signedUrl={mediaUrls[path] || ''} /></button>)}</div></section>}
-        <button className="public-action public-share-action" onClick={share}><span className="public-action-icon"><Icon name="share" size={16} /></span><span className="public-action-copy"><strong>Share profile</strong><small>Send this profile to someone</small></span><Icon name="arrow" size={14} /></button>
-      </div>
-    </article></div>
-    {showcaseIndex !== null && showcaseImages[showcaseIndex] && <div className="showcase-lightbox" role="dialog" aria-modal="true" aria-label={`Showcase photo ${showcaseIndex + 1} of ${showcaseImages.length}`} onClick={() => setShowcaseIndex(null)}><button type="button" className="showcase-lightbox-close" onClick={() => setShowcaseIndex(null)} aria-label="Close photo viewer"><Icon name="close" size={22} /></button>{showcaseImages.length > 1 && <button type="button" className="showcase-lightbox-nav previous" aria-label="Previous photo" onClick={(event) => { event.stopPropagation(); setShowcaseIndex((showcaseIndex + showcaseImages.length - 1) % showcaseImages.length) }}><Icon name="leftArrow" size={22} /></button>}<MediaImage className="showcase-lightbox-image" path={showcaseImages[showcaseIndex]} alt={`${card.full_name} showcase ${showcaseIndex + 1}`} signedUrl={mediaUrls[showcaseImages[showcaseIndex]] || ''} onClick={(event) => event.stopPropagation()} />{showcaseImages.length > 1 && <button type="button" className="showcase-lightbox-nav next" aria-label="Next photo" onClick={(event) => { event.stopPropagation(); setShowcaseIndex((showcaseIndex + 1) % showcaseImages.length) }}><Icon name="arrow" size={22} /></button>}</div>}
-    <Toast message={notice} onClose={() => setNotice('')} />
-  </div>
+  return <><PublicCardRender card={card} mediaUrls={mediaUrls} onNotice={setNotice} /><Toast message={notice} onClose={() => setNotice('')} /></>
 }
 
 function QrCodesPage() {
