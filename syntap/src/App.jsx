@@ -1,11 +1,13 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import {
-  siApplemusic, siBandcamp, siBehance, siBluesky, siCalendly, siDiscord, siDribbble,
-  siFacebook, siGithub, siInstagram, siKick, siLine, siMedium, siMessenger, siPinterest,
-  siReddit, siSignal, siSnapchat, siSoundcloud, siSpotify, siTelegram, siThreads, siTiktok,
-  siTumblr, siTwitch, siViber, siVimeo, siWhatsapp, siX, siYoutube, siWechat,
+  siApplemusic, siBandcamp, siBehance, siBluesky, siCalendly, siCounterstrike, siDiscord,
+  siDota2, siDribbble, siFacebook, siFortnite, siGithub, siInstagram, siKick,
+  siLeagueoflegends, siLine, siMedium, siMessenger, siPayoneer, siPaypal, siPinterest,
+  siPubg, siReddit, siRoblox, siSignal, siSnapchat, siSoundcloud, siSpotify, siSteam,
+  siTelegram, siThreads, siTiktok, siTumblr, siTwitch, siValorant, siViber, siVimeo,
+  siWhatsapp, siWise, siX, siYoutube, siWechat,
 } from 'simple-icons'
 import { isSupabaseConfigured, requireSupabase, setRememberSession, supabase } from './lib/supabase'
 import syntapLogo from './assets/syntap.png'
@@ -49,6 +51,60 @@ const SOCIAL_PLATFORMS = [
   { name: 'Calendly', category: 'Other platforms', icon: siCalendly, hosts: ['calendly.com'], route: (name) => `https://calendly.com/${name}`, parse: (url) => url.pathname.split('/').filter(Boolean)[0] },
   { name: 'Other', category: 'Other platforms', icon: null, bootstrapIcon: 'link', urlOnly: true, example: 'https://example.com/your-profile', hint: 'Enter the complete public profile URL.' },
 ]
+const PAYMENT_PROVIDERS = [
+  { name: 'GCash', category: 'Philippine e-wallets', color: '#007DFE', identifierLabel: 'GCash mobile number', identifierPlaceholder: '09XX XXX XXXX' },
+  { name: 'Maya', category: 'Philippine e-wallets', color: '#00A86B', identifierLabel: 'Maya mobile number or account ID', identifierPlaceholder: 'Mobile number or account ID' },
+  { name: 'GoTyme', category: 'Philippine e-wallets', color: '#0072CE', identifierLabel: 'Account number or mobile number', identifierPlaceholder: 'Account number or mobile number' },
+  { name: 'GrabPay', category: 'Philippine e-wallets', color: '#00B14F', identifierLabel: 'GrabPay mobile number', identifierPlaceholder: 'Mobile number' },
+  { name: 'ShopeePay', category: 'Philippine e-wallets', color: '#EE4D2D', identifierLabel: 'ShopeePay mobile number', identifierPlaceholder: 'Mobile number' },
+  { name: 'MariBank', category: 'Philippine banks', color: '#E8453C', identifierLabel: 'MariBank account number', identifierPlaceholder: 'Account number' },
+  { name: 'SeaBank', category: 'Philippine banks', color: '#00AEEF', identifierLabel: 'SeaBank account number', identifierPlaceholder: 'Account number' },
+  { name: 'CIMB Bank', category: 'Philippine banks', color: '#7A2B8F', identifierLabel: 'CIMB account number', identifierPlaceholder: 'Account number' },
+  { name: 'UnionBank', category: 'Philippine banks', color: '#F26722', identifierLabel: 'UnionBank account number', identifierPlaceholder: 'Account number' },
+  { name: 'BDO', category: 'Philippine banks', color: '#003A70', identifierLabel: 'BDO account number', identifierPlaceholder: 'Account number' },
+  { name: 'BPI', category: 'Philippine banks', color: '#C41230', identifierLabel: 'BPI account number', identifierPlaceholder: 'Account number' },
+  { name: 'Metrobank', category: 'Philippine banks', color: '#003B70', identifierLabel: 'Metrobank account number', identifierPlaceholder: 'Account number' },
+  { name: 'RCBC', category: 'Philippine banks', color: '#F15A24', identifierLabel: 'RCBC account number', identifierPlaceholder: 'Account number' },
+  { name: 'PNB', category: 'Philippine banks', color: '#00529B', identifierLabel: 'PNB account number', identifierPlaceholder: 'Account number' },
+  { name: 'Security Bank', category: 'Philippine banks', color: '#E31837', identifierLabel: 'Security Bank account number', identifierPlaceholder: 'Account number' },
+  { name: 'Landbank', category: 'Philippine banks', color: '#006B3F', identifierLabel: 'Landbank account number', identifierPlaceholder: 'Account number' },
+  { name: 'China Bank', category: 'Philippine banks', color: '#C8102E', identifierLabel: 'China Bank account number', identifierPlaceholder: 'Account number' },
+  { name: 'EastWest Bank', category: 'Philippine banks', color: '#00529B', identifierLabel: 'EastWest Bank account number', identifierPlaceholder: 'Account number' },
+  { name: 'PSBank', category: 'Philippine banks', color: '#00529B', identifierLabel: 'PSBank account number', identifierPlaceholder: 'Account number' },
+  { name: 'Bank of Commerce', category: 'Philippine banks', color: '#003B71', identifierLabel: 'Bank of Commerce account number', identifierPlaceholder: 'Account number' },
+  { name: 'Other Philippine bank', category: 'Philippine banks', color: '#596579', identifierLabel: 'Account number', identifierPlaceholder: 'Account number' },
+  { name: 'PayPal', category: 'International payment platforms', color: '#003087', icon: siPaypal, identifierLabel: 'PayPal email or payment ID', identifierPlaceholder: 'Email address or PayPal ID', linkLabel: 'PayPal payment link' },
+  { name: 'Wise', category: 'International payment platforms', color: '#9FE870', icon: siWise, identifierLabel: 'Wise email or account details', identifierPlaceholder: 'Email address or account details' },
+  { name: 'Payoneer', category: 'International payment platforms', color: '#FF4800', icon: siPayoneer, identifierLabel: 'Payoneer email or payment ID', identifierPlaceholder: 'Email address or payment ID' },
+  { name: 'Other international service', category: 'International payment platforms', color: '#596579', identifierLabel: 'Account number or payment identifier', identifierPlaceholder: 'Account number, email, or ID', linkLabel: 'Payment link' },
+]
+const MAX_PAYMENT_METHODS = 2
+const GAMING_PLATFORMS = [
+  { name: 'VALORANT', category: 'Competitive and tactical games', color: '#FA4454', icon: siValorant, identifierLabel: 'Riot ID (Name#Tag)', identifierPlaceholder: 'Name#Tag', displayNameLabel: 'In-game name', serverLabel: 'Region' },
+  { name: 'Counter-Strike 2', category: 'Competitive and tactical games', color: '#DE9B35', icon: siCounterstrike, identifierLabel: 'Steam ID or profile name', identifierPlaceholder: 'Steam ID or profile name', displayNameLabel: 'In-game name', profileUrlLabel: 'Steam profile URL' },
+  { name: 'Apex Legends', category: 'Competitive and tactical games', color: '#D83B3B', identifierLabel: 'EA ID', identifierPlaceholder: 'EA ID', displayNameLabel: 'In-game name', serverLabel: 'Region' },
+  { name: 'Overwatch 2', category: 'Competitive and tactical games', color: '#F99E1A', identifierLabel: 'BattleTag', identifierPlaceholder: 'Name#1234', displayNameLabel: 'In-game name', serverLabel: 'Region' },
+  { name: 'Rainbow Six Siege', category: 'Competitive and tactical games', color: '#D3AE37', identifierLabel: 'Ubisoft username', identifierPlaceholder: 'Ubisoft username', displayNameLabel: 'In-game name', serverLabel: 'Platform or region' },
+  { name: 'Mobile Legends: Bang Bang', category: 'Mobile games', color: '#1C9BD1', identifierLabel: 'Player ID', identifierPlaceholder: 'Player ID', displayNameLabel: 'In-game name', serverLabel: 'Server ID' },
+  { name: 'Call of Duty: Mobile', category: 'Mobile games', color: '#D6B54A', identifierLabel: 'UID', identifierPlaceholder: 'UID', displayNameLabel: 'In-game name', serverLabel: 'Region' },
+  { name: 'PUBG Mobile', category: 'Mobile games', color: '#F3A712', icon: siPubg, identifierLabel: 'Player ID', identifierPlaceholder: 'Player ID', displayNameLabel: 'In-game name', serverLabel: 'Region' },
+  { name: 'Honor of Kings', category: 'Mobile games', color: '#C89E54', identifierLabel: 'Player ID', identifierPlaceholder: 'Player ID', displayNameLabel: 'In-game name', serverLabel: 'Server or region' },
+  { name: 'League of Legends: Wild Rift', category: 'Mobile games', color: '#C89A42', identifierLabel: 'Riot ID (Name#Tag)', identifierPlaceholder: 'Name#Tag', displayNameLabel: 'In-game name', serverLabel: 'Region' },
+  { name: 'Free Fire', category: 'Mobile games', color: '#E88B24', identifierLabel: 'Player ID', identifierPlaceholder: 'Player ID', displayNameLabel: 'In-game name', serverLabel: 'Region' },
+  { name: 'Genshin Impact', category: 'Mobile games', color: '#8E73C9', identifierLabel: 'UID', identifierPlaceholder: 'UID', displayNameLabel: 'In-game name', serverLabel: 'Server' },
+  { name: 'Honkai: Star Rail', category: 'Mobile games', color: '#8375D0', identifierLabel: 'UID', identifierPlaceholder: 'UID', displayNameLabel: 'In-game name', serverLabel: 'Server' },
+  { name: 'Wuthering Waves', category: 'Mobile games', color: '#4CA6C7', identifierLabel: 'Player ID', identifierPlaceholder: 'Player ID', displayNameLabel: 'In-game name', serverLabel: 'Server' },
+  { name: 'League of Legends', category: 'Other popular games', color: '#C89A42', icon: siLeagueoflegends, identifierLabel: 'Riot ID (Name#Tag)', identifierPlaceholder: 'Name#Tag', displayNameLabel: 'Summoner name', serverLabel: 'Region' },
+  { name: 'Dota 2', category: 'Other popular games', color: '#B23A31', icon: siDota2, identifierLabel: 'Steam ID or profile name', identifierPlaceholder: 'Steam ID or profile name', displayNameLabel: 'In-game name', profileUrlLabel: 'Steam profile URL' },
+  { name: 'Fortnite', category: 'Other popular games', color: '#4C9BDD', icon: siFortnite, identifierLabel: 'Epic Games display name', identifierPlaceholder: 'Epic Games display name', displayNameLabel: 'In-game name', serverLabel: 'Region' },
+  { name: 'Minecraft', category: 'Other popular games', color: '#5D8F3D', identifierLabel: 'Username or player ID', identifierPlaceholder: 'Username or player ID', displayNameLabel: 'In-game name', serverLabel: 'Server' },
+  { name: 'Roblox', category: 'Other popular games', color: '#111111', icon: siRoblox, identifierLabel: 'Roblox username', identifierPlaceholder: 'Username', displayNameLabel: 'Display name', profileUrlLabel: 'Roblox profile URL' },
+  { name: 'Steam', category: 'Other popular games', color: '#171A21', icon: siSteam, identifierLabel: 'Steam ID or profile name', identifierPlaceholder: 'Steam ID or profile name', displayNameLabel: 'Profile name', profileUrlLabel: 'Steam profile URL' },
+]
+const PROFILE_BRAND_LOGOS = new Map([
+  ...PAYMENT_PROVIDERS,
+  ...GAMING_PLATFORMS,
+].filter((item) => item.icon).map((item) => [item.name, item.icon]))
 const RESERVED_PUBLIC_SLUGS = new Set(['login', 'register', 'my-card', 'account', 'admin', 'privacy', 'terms'])
 const publicCardPath = (slug) => RESERVED_PUBLIC_SLUGS.has(slug) ? `/card/${slug}` : `/${slug}`
 const publicCardUrl = (slug) => `${window.location.origin}${publicCardPath(slug)}`
@@ -75,6 +131,8 @@ const EMPTY_CARD = {
   social_links: [],
   showcase_images: [],
   showcase_items: [],
+  payment_methods: [],
+  gaming_accounts: [],
 }
 
 function normalizeShowcaseItems(items, images = []) {
@@ -157,6 +215,209 @@ function SocialBrandIcon({ platform, size = 18 }) {
     return <svg className="social-brand-logo" viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={config.icon.path} /></svg>
   }
   return <Icon name={config?.bootstrapIcon || 'link'} size={size} />
+}
+
+function normalizePaymentMethods(items, assignMissingIds = false) {
+  if (!Array.isArray(items)) return []
+  return items.filter((item) => item && typeof item === 'object').map((item, index) => ({
+    id: String(item.id || '') || (assignMissingIds ? crypto.randomUUID() : `payment-${index}`),
+    provider: String(item.provider || ''),
+    account_name: String(item.account_name || ''),
+    identifier: String(item.identifier || ''),
+    description: String(item.description || ''),
+    payment_link: String(item.payment_link || ''),
+    qr_image: String(item.qr_image || ''),
+  }))
+}
+
+function normalizeGamingAccounts(items, assignMissingIds = false) {
+  if (!Array.isArray(items)) return []
+  return items.filter((item) => item && typeof item === 'object').map((item, index) => ({
+    id: String(item.id || '') || (assignMissingIds ? crypto.randomUUID() : `game-${index}`),
+    game: String(item.game || ''),
+    player_id: String(item.player_id || ''),
+    display_name: String(item.display_name || ''),
+    server: String(item.server || ''),
+    profile_url: String(item.profile_url || ''),
+  }))
+}
+
+function paymentProviderConfig(provider) {
+  return PAYMENT_PROVIDERS.find((item) => item.name.toLowerCase() === String(provider || '').trim().toLowerCase())
+}
+
+function gamingPlatformConfig(game) {
+  return GAMING_PLATFORMS.find((item) => item.name.toLowerCase() === String(game || '').trim().toLowerCase())
+}
+
+function hasPaymentDetails(method) {
+  return Boolean(method.account_name.trim() || method.identifier.trim() || method.description.trim()
+    || method.payment_link.trim() || method.qr_image.trim())
+}
+
+function hasGamingDetails(account) {
+  return Boolean(account.player_id.trim() || account.display_name.trim()
+    || account.server.trim() || account.profile_url.trim())
+}
+
+function ProfileBrandMark({ name, kind }) {
+  const config = kind === 'payment' ? paymentProviderConfig(name) : gamingPlatformConfig(name)
+  const icon = PROFILE_BRAND_LOGOS.get(config?.name)
+  const color = icon ? `#${icon.hex}` : (config?.color || '#596579')
+  return <span className={`profile-brand-mark${icon ? ' has-brand-logo' : ''}`} style={{ '--profile-brand-color': color }} aria-hidden="true">
+    {icon
+      ? <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d={icon.path} /></svg>
+      : <Icon name={kind === 'payment' ? 'wallet' : 'gamepad'} size={17} />}
+  </span>
+}
+
+async function copyProfileIdentifier(value, onNotice) {
+  try {
+    await copyText(value)
+    onNotice('Copied to clipboard!')
+  } catch (copyError) {
+    onNotice(`Could not copy: ${copyError.message}`)
+  }
+}
+
+function ProfileAccountRow({ entry, kind, preview, onNotice, onOpenQr }) {
+  const isPayment = kind === 'payment'
+  const label = isPayment ? entry.provider : entry.game
+  const config = isPayment ? paymentProviderConfig(label) : gamingPlatformConfig(label)
+  const identifierLabel = isPayment
+    ? config?.identifierLabel || 'Account number or payment identifier'
+    : config?.identifierLabel || 'Player ID or username'
+  const paymentLink = isPayment ? safeWebUrl(entry.payment_link) : null
+  const profileLink = !isPayment ? safeWebUrl(entry.profile_url) : null
+  return <details className="profile-account-item">
+    <summary>
+      <ProfileBrandMark name={label} kind={kind} />
+      <strong>{label}</strong>
+      <span className="profile-account-chevron"><Icon name="chevronDown" size={14} /></span>
+    </summary>
+    <div className="profile-account-details">
+      {isPayment ? <>
+        {entry.account_name.trim() && <p><span>Account name</span><strong>{entry.account_name}</strong></p>}
+        {entry.identifier.trim() && <div className="profile-account-identifier">
+          <span>{identifierLabel}</span>
+          <div><strong>{entry.identifier}</strong><button type="button" className="profile-copy-button" onClick={() => copyProfileIdentifier(entry.identifier, onNotice)} disabled={preview} tabIndex={preview ? -1 : undefined} aria-label={`Copy ${identifierLabel}`}><Icon name="copy" size={14} /></button></div>
+        </div>}
+        {paymentLink && <p><span>Payment link</span><a href={paymentLink} target="_blank" rel="noopener noreferrer" tabIndex={preview ? -1 : undefined} onClick={(event) => { if (preview) event.preventDefault() }}>{paymentLink}</a></p>}
+        {entry.description.trim() && <p><span>Note</span><strong>{entry.description}</strong></p>}
+        {entry.qr_image.trim() && <button type="button" className="profile-qr-button" onClick={() => onOpenQr(entry.qr_image)}><Icon name="qr" size={15} /> View QR Code</button>}
+      </> : <>
+        {entry.display_name.trim() && <p><span>{config?.displayNameLabel || 'In-game name'}</span><strong>{entry.display_name}</strong></p>}
+        {entry.player_id.trim() && <div className="profile-account-identifier">
+          <span>{identifierLabel}</span>
+          <div><strong>{entry.player_id}</strong><button type="button" className="profile-copy-button" onClick={() => copyProfileIdentifier(entry.player_id, onNotice)} disabled={preview} tabIndex={preview ? -1 : undefined} aria-label={`Copy ${identifierLabel}`}><Icon name="copy" size={14} /></button></div>
+        </div>}
+        {entry.server.trim() && <p><span>{config?.serverLabel || 'Server or region'}</span><strong>{entry.server}</strong></p>}
+        {profileLink && <p><span>Profile</span><a href={profileLink} target="_blank" rel="noopener noreferrer" tabIndex={preview ? -1 : undefined} onClick={(event) => { if (preview) event.preventDefault() }}>{profileLink}</a></p>}
+      </>}
+    </div>
+  </details>
+}
+
+function ProfileAccountsSection({ title, kind, entries, preview, onNotice, onOpenQr }) {
+  if (!entries.length) return null
+  const headingId = `profile-${kind}-heading`
+  return <section className="profile-accounts-section" aria-labelledby={headingId}>
+    <h2 id={headingId}>{title}</h2>
+    <div className="profile-account-list">
+      {entries.map((entry, index) => <ProfileAccountRow
+        key={entry.id || `${kind}-${index}`}
+        entry={entry}
+        kind={kind}
+        preview={preview}
+        onNotice={onNotice}
+        onOpenQr={onOpenQr}
+      />)}
+    </div>
+  </section>
+}
+
+function EntryMoveControls({ index, count, onMove, onRemove, label }) {
+  return <div className="profile-entry-controls">
+    <button type="button" className="text-action" disabled={index === 0} onClick={() => onMove(index, -1)} aria-label={`Move ${label} up`}>Move up</button>
+    <button type="button" className="text-action" disabled={index === count - 1} onClick={() => onMove(index, 1)} aria-label={`Move ${label} down`}>Move down</button>
+    <button type="button" className="text-action danger-action" onClick={() => onRemove(index)} aria-label={`Remove ${label}`}>Remove</button>
+  </div>
+}
+
+function PaymentMethodsEditor({ methods, onUpdate, onAdd, onMove, onRemove, onUploadQr, onRemoveQr }) {
+  return <>
+    <datalist id="payment-provider-options">{PAYMENT_PROVIDERS.map((provider) => <option key={provider.name} value={provider.name}>{provider.category}</option>)}</datalist>
+    {methods.length === 0 && <p className="form-hint">No payment methods added. These details are optional.</p>}
+    {methods.map((method, index) => {
+      const config = paymentProviderConfig(method.provider)
+      const rowLabel = method.provider || `payment method ${index + 1}`
+      return <article className="profile-entry-editor" key={method.id}>
+        <header><span className="profile-entry-title"><ProfileBrandMark name={method.provider} kind="payment" /><strong>{rowLabel}</strong></span><EntryMoveControls index={index} count={methods.length} onMove={onMove} onRemove={onRemove} label={rowLabel} /></header>
+        <div className="profile-entry-fields">
+          <label>Payment provider<input list="payment-provider-options" autoComplete="off" value={method.provider} onChange={(event) => onUpdate(index, 'provider', event.target.value)} maxLength="80" placeholder="Search or enter a provider" /></label>
+          <label>Account name / account holder<input value={method.account_name} onChange={(event) => onUpdate(index, 'account_name', event.target.value)} maxLength="120" placeholder="Name on the account" /></label>
+          <label>{config?.identifierLabel || 'Account number or payment identifier'}<input value={method.identifier} onChange={(event) => onUpdate(index, 'identifier', event.target.value)} maxLength="120" placeholder={config?.identifierPlaceholder || 'Account number, email, mobile, or ID'} /></label>
+          {(config?.linkLabel || method.payment_link) && <label>{config?.linkLabel || 'Payment link'} <small className="optional-label">(Optional)</small><input type="url" value={method.payment_link} onChange={(event) => onUpdate(index, 'payment_link', event.target.value)} maxLength="500" placeholder="https://..." /></label>}
+          <label className="field-full">Description <small className="optional-label">(Optional)</small><textarea rows="2" value={method.description} onChange={(event) => onUpdate(index, 'description', event.target.value)} maxLength="200" placeholder="Optional payment note" /></label>
+        </div>
+        <div className="profile-qr-upload">
+          <div>{method.qr_image ? <><MediaImage path={method.qr_image} alt={`${rowLabel} QR code preview`} /><span>QR code added</span><button type="button" className="text-action danger-action" onClick={() => onRemoveQr(index)}>Remove QR</button></> : <span>No QR code added</span>}</div>
+          <label className="button button-outline button-small">{method.qr_image ? 'Replace QR code' : 'Upload QR code'}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => onUploadQr(event, index)} /></label>
+        </div>
+      </article>
+    })}
+    <button type="button" className="button button-outline button-small profile-add-entry" onClick={onAdd} disabled={methods.length >= MAX_PAYMENT_METHODS}><Icon name="plus" size={14} /> {methods.length >= MAX_PAYMENT_METHODS ? 'Maximum of 2 payment methods' : 'Add payment method'}</button>
+    <p className="form-hint">Add up to 2 methods. QR images: JPEG, PNG, WebP, or GIF; maximum 2 MB each.</p>
+  </>
+}
+
+function GamingAccountsEditor({ accounts, onUpdate, onAdd, onMove, onRemove }) {
+  return <>
+    <datalist id="gaming-platform-options">{GAMING_PLATFORMS.map((platform) => <option key={platform.name} value={platform.name}>{platform.category}</option>)}</datalist>
+    {accounts.length === 0 && <p className="form-hint">No gaming accounts added. These details are optional.</p>}
+    {accounts.map((account, index) => {
+      const config = gamingPlatformConfig(account.game)
+      const rowLabel = account.game || `gaming account ${index + 1}`
+      return <article className="profile-entry-editor" key={account.id}>
+        <header><span className="profile-entry-title"><ProfileBrandMark name={account.game} kind="gaming" /><strong>{rowLabel}</strong></span><EntryMoveControls index={index} count={accounts.length} onMove={onMove} onRemove={onRemove} label={rowLabel} /></header>
+        <div className="profile-entry-fields">
+          <label>Game<input list="gaming-platform-options" autoComplete="off" value={account.game} onChange={(event) => onUpdate(index, 'game', event.target.value)} maxLength="100" placeholder="Search or enter a game" /></label>
+          <label>{config?.identifierLabel || 'Player ID or username'}<input value={account.player_id} onChange={(event) => onUpdate(index, 'player_id', event.target.value)} maxLength="120" placeholder={config?.identifierPlaceholder || 'Player ID, username, or game ID'} /></label>
+          <label>{config?.displayNameLabel || 'In-game name'} <small className="optional-label">(Optional)</small><input value={account.display_name} onChange={(event) => onUpdate(index, 'display_name', event.target.value)} maxLength="120" placeholder="Display name" /></label>
+          <label>{config?.serverLabel || 'Server or region'} <small className="optional-label">(Optional)</small><input value={account.server} onChange={(event) => onUpdate(index, 'server', event.target.value)} maxLength="100" placeholder="Server or region" /></label>
+          {config?.profileUrlLabel && <label className="field-full">{config.profileUrlLabel} <small className="optional-label">(Optional)</small><input type="url" value={account.profile_url} onChange={(event) => onUpdate(index, 'profile_url', event.target.value)} maxLength="500" placeholder="https://..." /></label>}
+        </div>
+      </article>
+    })}
+    <button type="button" className="button button-outline button-small profile-add-entry" onClick={onAdd}><Icon name="plus" size={14} /> Add gaming account</button>
+  </>
+}
+
+function PaymentQrLightbox({ path, signedUrl, onClose }) {
+  const closeButton = useRef(null)
+  useEffect(() => {
+    if (!path) return undefined
+    const previousFocus = document.activeElement
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeButton.current?.focus()
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+      previousFocus?.focus?.()
+    }
+  }, [path, onClose])
+  if (!path) return null
+  return createPortal(<div className="profile-qr-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <section className="profile-qr-dialog" role="dialog" aria-modal="true" aria-label="Payment QR code">
+      <button ref={closeButton} type="button" className="profile-qr-close" onClick={onClose} aria-label="Close QR code"><Icon name="close" size={19} /></button>
+      <MediaImage path={path} alt="Payment QR code" signedUrl={signedUrl} />
+    </section>
+  </div>, document.body)
 }
 
 function socialBrand(platform) {
@@ -450,6 +711,9 @@ function Icon({ name, size = 20 }) {
     line: 'line',
     behance: 'behance',
     dribbble: 'dribbble',
+    wallet: 'wallet2',
+    gamepad: 'controller',
+    chevronDown: 'chevron-down',
     eye: 'eye',
     eyeOff: 'eye-slash',
   }
@@ -1521,12 +1785,20 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
           section_settings: { ...DEFAULT_SECTIONS, ...data.section_settings },
           social_links: data.social_links || [],
           showcase_items: normalizeShowcaseItems(data.showcase_items, data.showcase_images),
+          payment_methods: normalizePaymentMethods(data.payment_methods, true),
+          gaming_accounts: normalizeGamingAccounts(data.gaming_accounts, true),
           showcase_images: Array.isArray(data.showcase_images)
             ? data.showcase_images
             : showcaseImagePaths(normalizeShowcaseItems(data.showcase_items)),
         }
         baseUpdatedAt.current = data.updated_at
-        originalImages.current = [normalized.profile_image, normalized.company_logo, normalized.cover_image, ...normalized.showcase_images].filter(Boolean)
+        originalImages.current = [
+          normalized.profile_image,
+          normalized.company_logo,
+          normalized.cover_image,
+          ...normalized.showcase_images,
+          ...normalized.payment_methods.map((method) => method.qr_image),
+        ].filter(Boolean)
         const draftMatchesSavedVersion = draft?.baseUpdatedAt === data.updated_at
         if (draft?.version === 1 && draft.cardId === id && draft.card && draftMatchesSavedVersion) {
           const restored = {
@@ -1537,6 +1809,8 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
             section_settings: { ...DEFAULT_SECTIONS, ...draft.card.section_settings },
             social_links: Array.isArray(draft.card.social_links) ? draft.card.social_links : [],
             showcase_items: normalizeShowcaseItems(draft.card.showcase_items, draft.card.showcase_images),
+            payment_methods: normalizePaymentMethods(draft.card.payment_methods, true),
+            gaming_accounts: normalizeGamingAccounts(draft.card.gaming_accounts, true),
             showcase_images: showcaseImagePaths(normalizeShowcaseItems(draft.card.showcase_items, draft.card.showcase_images)),
           }
           setCard(restored)
@@ -1550,7 +1824,7 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         savedCard.current = normalized
         setLoading(false)
       } else {
-        const initial = { ...EMPTY_CARD, theme_settings: { ...DEFAULT_THEME_SETTINGS }, section_settings: { ...DEFAULT_SECTIONS }, social_links: [], showcase_images: [], showcase_items: [] }
+        const initial = { ...EMPTY_CARD, theme_settings: { ...DEFAULT_THEME_SETTINGS }, section_settings: { ...DEFAULT_SECTIONS }, social_links: [], showcase_images: [], showcase_items: [], payment_methods: [], gaming_accounts: [] }
         if (draft?.version === 1 && draft.draftId === draftId && draft.card) {
           const restored = {
             ...initial,
@@ -1560,6 +1834,8 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
             section_settings: { ...DEFAULT_SECTIONS, ...draft.card.section_settings },
             social_links: Array.isArray(draft.card.social_links) ? draft.card.social_links : [],
             showcase_items: normalizeShowcaseItems(draft.card.showcase_items, draft.card.showcase_images),
+            payment_methods: normalizePaymentMethods(draft.card.payment_methods, true),
+            gaming_accounts: normalizeGamingAccounts(draft.card.gaming_accounts, true),
             showcase_images: showcaseImagePaths(normalizeShowcaseItems(draft.card.showcase_items, draft.card.showcase_images)),
           }
           setCard(restored)
@@ -1751,6 +2027,91 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
     })
   }
 
+  function updateProfileEntry(collection, index, key, value) {
+    setCard((current) => ({
+      ...current,
+      [collection]: current[collection].map((item, itemIndex) => (
+        itemIndex === index ? { ...item, [key]: value } : item
+      )),
+    }))
+  }
+
+  function moveProfileEntry(collection, index, offset) {
+    setCard((current) => {
+      const entries = [...current[collection]]
+      const targetIndex = index + offset
+      if (targetIndex < 0 || targetIndex >= entries.length) return current
+      const [entry] = entries.splice(index, 1)
+      entries.splice(targetIndex, 0, entry)
+      return { ...current, [collection]: entries }
+    })
+  }
+
+  function removeProfileEntry(collection, index) {
+    setCard((current) => ({
+      ...current,
+      [collection]: current[collection].filter((_, itemIndex) => itemIndex !== index),
+    }))
+  }
+
+  function addPaymentMethod() {
+    setCard((current) => current.payment_methods.length >= MAX_PAYMENT_METHODS
+      ? current
+      : ({
+        ...current,
+        payment_methods: [...current.payment_methods, {
+          id: crypto.randomUUID(),
+          provider: PAYMENT_PROVIDERS[0].name,
+          account_name: '',
+          identifier: '',
+          description: '',
+          payment_link: '',
+          qr_image: '',
+        }],
+      }))
+  }
+
+  function addGamingAccount() {
+    setCard((current) => ({
+      ...current,
+      gaming_accounts: [...current.gaming_accounts, {
+        id: crypto.randomUUID(),
+        game: GAMING_PLATFORMS[0].name,
+        player_id: '',
+        display_name: '',
+        server: '',
+        profile_url: '',
+      }],
+    }))
+  }
+
+  async function uploadPaymentQr(event, index) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file) return
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+      setError('Choose a JPEG, PNG, WebP, or GIF QR image.')
+      return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError('QR images must be 2 MB or smaller.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    const path = makeUploadPath(session.user.id, file, customerMode ? id : null)
+    try {
+      const { error: uploadError } = await requireSupabase().storage.from('card-media').upload(path, file, { upsert: false })
+      if (uploadError) throw uploadError
+      uploadedImages.current.push(path)
+      updateProfileEntry('payment_methods', index, 'qr_image', path)
+    } catch (uploadError) {
+      setError(`QR image upload failed: ${uploadError.message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function applyCroppedImage(file, field) {
     if (file.size > 5 * 1024 * 1024) {
       setError('The cropped image is larger than 5 MB. Use a smaller source image or crop a smaller area.')
@@ -1854,6 +2215,36 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         }
         socialLinks.push({ ...social, platform: socialPlatformName(social.platform), url })
       }
+      const paymentMethods = normalizePaymentMethods(card.payment_methods)
+        .map((method) => ({ ...method, provider: method.provider.trim() }))
+        .filter(hasPaymentDetails)
+      if (card.payment_methods.length > MAX_PAYMENT_METHODS || paymentMethods.length > MAX_PAYMENT_METHODS) {
+        setError('You can add up to 2 payment methods to each profile.')
+        return
+      }
+      for (const method of paymentMethods) {
+        if (!method.provider) {
+          setError('Choose a payment provider for each payment method with details.')
+          return
+        }
+        if (method.payment_link.trim() && !safeWebUrl(method.payment_link)) {
+          setError(`Enter a valid payment link for ${method.provider}.`)
+          return
+        }
+      }
+      const gamingAccounts = normalizeGamingAccounts(card.gaming_accounts)
+        .map((account) => ({ ...account, game: account.game.trim() }))
+        .filter(hasGamingDetails)
+      for (const account of gamingAccounts) {
+        if (!account.game) {
+          setError('Choose a game for each gaming account with details.')
+          return
+        }
+        if (account.profile_url.trim() && !safeWebUrl(account.profile_url)) {
+          setError(`Enter a valid profile URL for ${account.game}.`)
+          return
+        }
+      }
       const { data: existingSlug, error: slugError } = await requireSupabase().from('digital_cards').select('id').eq('slug', slug).maybeSingle()
       if (slugError) {
         setError(slugError.message)
@@ -1884,6 +2275,8 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
         social_links: socialLinks,
         showcase_images: showcaseImagePaths(showcaseItems),
         showcase_items: showcaseItems,
+        payment_methods: paymentMethods,
+        gaming_accounts: gamingAccounts,
         slug,
         status: publish ? 'published' : unpublish ? 'draft' : card.status,
       }
@@ -1898,16 +2291,30 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
       if (saveError) {
         const missingShowcaseColumn = /showcase_images|showcase_items/i.test(saveError.message)
           && ['PGRST204', '42703'].includes(saveError.code)
-        setError(saveError.code === '23505'
+        const missingAccountsColumns = /payment_methods|gaming_accounts/i.test(saveError.message)
+          && ['PGRST204', '42703'].includes(saveError.code)
+        const paymentLimitExceeded = saveError.code === '23514'
+          && saveError.message.includes('digital_cards_payment_methods_limit')
+        setError(paymentLimitExceeded
+          ? 'You can add up to 2 payment methods to each profile.'
+          : saveError.code === '23505'
           ? 'That public URL is already in use. Choose another slug.'
-          : missingShowcaseColumn
+          : missingAccountsColumns
+            ? 'The database is missing Payments and Gaming support. Run supabase/migrations/202612040002_profile_payments_and_gaming.sql, then save this profile again.'
+            : missingShowcaseColumn
             ? /showcase_items/i.test(saveError.message)
               ? 'The database is missing per-photo Showcase details. Run supabase/migrations/202612030003_profile_contacts_and_showcase_details.sql, then save this card again.'
               : 'The database is missing Showcase support. Run supabase/migrations/202610270001_add_showcase_images.sql, then save this card again.'
             : saveError.message)
         return
       }
-      const currentImages = [card.profile_image, card.company_logo, card.cover_image, ...showcaseImagePaths(showcaseItems)].filter(Boolean)
+      const currentImages = [
+        card.profile_image,
+        card.company_logo,
+        card.cover_image,
+        ...showcaseImagePaths(showcaseItems),
+        ...paymentMethods.map((method) => method.qr_image),
+      ].filter(Boolean)
       const obsoleteImages = [...new Set([...originalImages.current, ...uploadedImages.current])]
         .filter((path) => !currentImages.includes(path) && !safeWebUrl(path))
       if (obsoleteImages.length) {
@@ -1988,97 +2395,125 @@ function CardEditorPage({ editing = false, customerMode = false, cardId }) {
     ['profile_image', 'Profile photo'],
     ...(card.theme_settings.profile_layout === 'large-profile' ? [] : [['cover_image', 'Cover photo (optional)']]),
   ]
+  const profileEditorSections = <>
+    <section className="panel editor-panel appearance-editor">
+      <div className="editor-section-heading"><span className="editor-section-icon">01</span><div><h2>Profile Layout</h2><p>Choose your profile layout and the sections to show.</p></div></div>
+      <label>Profile layout<select value={card.theme_settings.profile_layout} onChange={(event) => updateTheme('profile_layout', event.target.value)}><option value="standard">Default Profile</option><option value="large-profile">Large Profile</option></select></label>
+      <label>Theme<select value={editorTheme} onChange={(event) => updateTheme('theme', event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="liquid-glass">Liquid Glass</option></select></label>
+      <div className="editor-subsection-heading"><strong>Profile sections</strong><small>Hide any section you don't want on your profile.</small></div>
+      {Object.entries({ about: 'About', contact: 'Contact details', social: 'Social profiles', location: 'Business location', booking: 'Booking', showcase: 'Showcase' }).map(([key, label]) => <label className="toggle-row" key={key}><span>{label}</span><input type="checkbox" checked={Boolean(card.section_settings[key])} onChange={(event) => updateSection(key, event.target.checked)} /></label>)}
+    </section>
+    <section className="panel editor-panel appearance-editor">
+      <div className="editor-section-heading"><span className="editor-section-icon">02</span><div><h2>Accent Color</h2><p>Pick a warm accent; text contrast adjusts for readability.</p></div></div>
+      <label className="accent-color-control">Accent color<input type="color" value={card.theme_settings.primary} onChange={(event) => updateTheme('primary', event.target.value)} /></label>
+    </section>
+    <section className="panel editor-panel appearance-editor">
+      <div className="editor-section-heading"><span className="editor-section-icon">03</span><div><h2>Button Style</h2><p>Choose how your contact actions look and arrange.</p></div></div>
+      <label>Button appearance<select value={normalizedButtonStyle(card.theme_settings.button_appearance)} onChange={(event) => updateTheme('button_appearance', event.target.value)}><option value="soft">Soft</option><option value="outline">Outline</option><option value="gradient">Solid Gradient</option>{card.theme_settings.button_appearance === 'glass' && <option value="glass" disabled>Previously saved style</option>}</select></label>
+      <label>Button shape<select value={card.theme_settings.button_shape === 'pill' ? 'pill' : 'rounded'} onChange={(event) => updateTheme('button_shape', event.target.value)}><option value="rounded">Rounded</option><option value="pill">Pill</option></select></label>
+      <div className="button-layout-setting"><span>Button layout</span><div className="button-layout-options" role="radiogroup" aria-label="Button layout">
+        {['default', 'two-column'].map((layout) => <button key={layout} type="button" className={`button-layout-option${(card.theme_settings.button_layout || 'default') === layout ? ' selected' : ''}`} role="radio" aria-checked={(card.theme_settings.button_layout || 'default') === layout} onClick={() => updateTheme('button_layout', layout)}>
+          <span className={`button-layout-preview preview-layout-${layout}`}><i /><i /><i /></span><strong>{layout === 'default' ? 'Default' : 'Two-Column'}</strong>
+        </button>)}
+      </div></div>
+    </section>
+    <section className="panel editor-panel">
+      <div className="editor-section-heading"><span className="editor-section-icon">04</span><div><h2>Profile Information</h2><p>Add your name, professional details, and profile image.</p></div></div>
+      <div className="field-grid">
+        <label className="field-full">Full name <small className="optional-label">(Optional)</small><input value={card.full_name} onChange={(event) => update('full_name', event.target.value)} maxLength="120" placeholder="e.g. Alex Santos" /></label>
+        <label>Professional title <small className="optional-label">(Optional)</small><input value={card.job_title} onChange={(event) => update('job_title', event.target.value)} maxLength="120" placeholder="e.g. Creative Director" /></label>
+        <label>Company or organization <small className="optional-label">(Optional)</small><input value={card.company} onChange={(event) => update('company', event.target.value)} maxLength="120" placeholder="e.g. Northstar Studio" /></label>
+      </div>
+      <div className="upload-grid">{imageFields.map(([field, label]) => <div className="upload-field" key={field}><span>{label}</span><label className={`upload-box${card[field] ? ' has-image' : ''}`}>{card[field] ? <MediaImage path={card[field]} alt={`${label} preview`} /> : <><b><Icon name="plus" size={17} /></b><small>Upload and crop</small></>}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => uploadImage(event, field)} /></label>{card[field] && <div className="image-actions"><button type="button" className="text-action" disabled={busy} onClick={() => recropImage(field)}>Recrop</button><button type="button" className="text-action danger-action upload-remove" disabled={busy} onClick={() => removeImage(field)}>Remove image</button></div>}</div>)}</div>
+      <div className="editor-subsection-heading profile-url-heading"><strong>{customerMode ? 'Permanent card URL' : 'Public profile URL'}</strong><small>{customerMode ? 'This programmed NFC link will not change.' : 'This link is used by the profile, QR code, and NFC card.'}</small></div>
+      {customerMode ? <p className="form-hint">Your permanent URL is <strong>{publicCardUrl(card.slug)}</strong>. Changing your display name will not change this link.</p> : <><label>Profile URL slug<div className="slug-input"><span>/</span><input value={card.slug} onChange={(event) => { setSlugTouched(true); update('slug', fieldSlug(event.target.value)) }} placeholder="alex-santos" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required /></div></label><button type="button" className="button button-outline button-small slug-suggest" onClick={useShortSlug}><Icon name="link" size={15} /> Use short link</button><div className="public-url-preview"><span>PUBLIC URL PREVIEW</span><strong>{publicUrl}</strong></div><p className="form-hint slug-warning">Changing a published profile’s slug changes its URL. Previously shared links and printed QR codes using the old URL will no longer open this profile.</p></>}
+    </section>
+    <section className="panel editor-panel">
+      <div className="editor-section-heading"><span className="editor-section-icon">05</span><div><h2>About</h2><p>Share a short introduction, biography, or description.</p></div></div>
+      <label className="field-full">About / description <small className="optional-label">(Optional)</small><textarea rows="4" maxLength="600" value={card.bio} onChange={(event) => update('bio', event.target.value)} placeholder="A few words about what you do and what matters to you." /></label>
+    </section>
+    <section className="panel editor-panel">
+      <div className="editor-section-heading"><span className="editor-section-icon">06</span><div><h2>Contact Information</h2><p>Only the contact actions with details will appear on the public profile.</p></div></div>
+      <div className="field-grid">
+        <label>Phone number <small className="optional-label">(Optional)</small><input type="tel" value={card.phone} onChange={(event) => update('phone', event.target.value)} placeholder="+1 555 000 0000" /></label>
+        <label>Email address <small className="optional-label">(Optional)</small><input type="email" value={card.email} onChange={(event) => update('email', event.target.value)} placeholder="hello@example.com" /></label>
+        <label>WhatsApp number <small className="optional-label">(Optional)</small><input type="tel" value={card.whatsapp} onChange={(event) => update('whatsapp', event.target.value)} placeholder="Include country code" /></label>
+        <label>Website <small className="optional-label">(Optional)</small><input type="url" value={card.website} onChange={(event) => update('website', event.target.value)} placeholder="https://example.com" /></label>
+        <label className="field-full">Booking or appointment URL <small className="optional-label">(Optional)</small><input type="url" value={card.booking_url} onChange={(event) => update('booking_url', event.target.value)} placeholder="https://..." /></label>
+        <label className="field-full">Business location <small className="optional-label">(Optional)</small><input value={card.address} onChange={(event) => update('address', event.target.value)} placeholder="Street, city, country" /></label>
+        <label className="field-full">Google Maps link <small className="optional-label">(Optional)</small><input type="url" value={card.map_url} onChange={(event) => update('map_url', event.target.value)} placeholder="https://maps.google.com/..." /></label>
+      </div>
+    </section>
+    <section className="panel editor-panel">
+      <div className="editor-section-heading"><span className="editor-section-icon">07</span><div><h2>Social Profiles</h2><p>Add usernames or paste a profile URL. SynTap creates the public link for supported platforms.</p></div><button type="button" className="button button-outline button-small" disabled={!canAddSocial} onClick={addSocial}><Icon name="plus" size={15} /> Add platform</button></div>
+      {card.social_links.length === 0 ? <p className="form-hint">No social profiles added yet.</p> : card.social_links.map((social, index) => {
+        const platformName = socialPlatformName(social.platform)
+        const platform = socialPlatformConfig(platformName)
+        return <div className="social-row" key={`${index}-${social.platform}`}>
+          <span className="social-platform-logo" aria-hidden="true"><SocialBrandIcon platform={platformName} size={20} /></span>
+          <select value={platformName} onChange={(event) => updateSocial(index, 'platform', event.target.value)} aria-label="Social platform">
+            {!platform && <option value={platformName}>{platformName}</option>}
+            {['Popular networks', 'Professional networks', 'Messaging and communities', 'Music, video, and content', 'Other platforms'].map((category) => <optgroup label={category} key={category}>
+              {SOCIAL_PLATFORMS.filter((item) => item.category === category).map((item) => <option key={item.name} value={item.name} disabled={card.social_links.some((link, linkIndex) => linkIndex !== index && socialPlatformName(link.platform) === item.name)}>{item.name}</option>)}
+            </optgroup>)}
+          </select>
+          <div className="social-input-field">
+            <input type="text" value={socialInputValue(platformName, social.url)} onChange={(event) => updateSocial(index, 'url', event.target.value)} maxLength="300" placeholder={platform?.example || `${platformName} username or profile URL`} aria-label={`${platformName} username or profile URL`} autoCapitalize="none" autoCorrect="off" spellCheck="false" />
+            <small>{platform?.hint || 'Enter a username or profile URL. You can include an @ prefix.'}</small>
+          </div>
+          <input value={social.label || ''} onChange={(event) => updateSocial(index, 'label', event.target.value)} maxLength="60" placeholder="Button label (optional)" aria-label="Social button label (optional)" />
+          <button type="button" className="remove-link" aria-label={`Remove ${platformName} profile`} onClick={() => setCard((current) => ({ ...current, social_links: current.social_links.filter((_, linkIndex) => linkIndex !== index) }))}><Icon name="close" size={14} /></button>
+        </div>
+      })}
+      <div className="editor-subsection-heading social-color-heading"><strong>Social media button colors</strong><small>Choose between your profile accent or official platform colors.</small></div>
+      <div className="social-color-mode-options" role="radiogroup" aria-label="Social media button color mode">
+        <label className={card.theme_settings.social_color_mode === 'accent' ? 'selected' : ''}>
+          <input type="radio" name="social-color-mode" value="accent" checked={card.theme_settings.social_color_mode === 'accent'} onChange={() => updateTheme('social_color_mode', 'accent')} />
+          <span><strong>Use Profile Accent Color</strong><small>Use one accent across all social buttons.</small></span>
+        </label>
+        <label className={card.theme_settings.social_color_mode === 'brand' ? 'selected' : ''}>
+          <input type="radio" name="social-color-mode" value="brand" checked={card.theme_settings.social_color_mode === 'brand'} onChange={() => updateTheme('social_color_mode', 'brand')} />
+          <span><strong>Use Official Social Media Brand Colors</strong><small>Use each platform’s official colors.</small></span>
+        </label>
+      </div>
+    </section>
+    <section className="panel editor-panel">
+      <div className="editor-section-heading"><span className="editor-section-icon">08</span><div><h2>Showcase <small className="optional-label">(Optional)</small></h2><p>Add up to six photos to highlight your work or business.</p></div></div>
+      <p className="form-hint">{card.showcase_items.length} of 6 photos</p>
+      {card.showcase_items.length > 0 && <div className="showcase-editor-grid">{card.showcase_items.map((item, index) => <div className="showcase-editor-item" key={`${item.image}-${index}`}><MediaImage path={item.image} alt={`Showcase photo ${index + 1}`} /><div className="showcase-editor-controls"><strong>Photo {index + 1}</strong><button type="button" className="text-action" disabled={busy || index === 0} onClick={() => moveShowcaseItem(index, -1)} aria-label={`Move photo ${index + 1} left`}><Icon name="leftArrow" size={14} /></button><button type="button" className="text-action" disabled={busy || index === card.showcase_items.length - 1} onClick={() => moveShowcaseItem(index, 1)} aria-label={`Move photo ${index + 1} right`}><Icon name="arrow" size={14} /></button><label className="text-action showcase-replace">Replace<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={busy} onChange={(event) => uploadShowcaseImage(event, index)} /></label><button type="button" className="text-action danger-action" disabled={busy} onClick={() => { if (!window.confirm('Remove this showcase photo and its title and description?')) return; removeShowcaseItem(index) }}>Remove</button></div><div className="showcase-photo-fields"><label>Title <small className="optional-label">(Optional)</small><input value={item.title} onChange={(event) => updateShowcaseItem(index, 'title', event.target.value)} maxLength="100" placeholder="Photo title" /></label><label>Description <small className="optional-label">(Optional)</small><textarea rows="3" value={item.description} onChange={(event) => updateShowcaseItem(index, 'description', event.target.value)} maxLength="300" placeholder="A short description" /></label></div></div>)}</div>}
+      {card.showcase_items.length < 6 && <label className="button button-outline button-small showcase-add"><Icon name="plus" size={15} /> Add photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={busy} onChange={(event) => uploadShowcaseImage(event)} /></label>}
+      <p className="form-hint">JPEG, PNG, WebP, or GIF; maximum 5 MB per photo. Reordering is saved with the card.</p>
+    </section>
+    <section className="panel editor-panel">
+      <div className="editor-section-heading"><span className="editor-section-icon">09</span><div><h2>Payments</h2><p>Add optional payment details visitors can open and copy from your profile.</p></div></div>
+      <PaymentMethodsEditor
+        methods={card.payment_methods}
+        onUpdate={(index, key, value) => updateProfileEntry('payment_methods', index, key, value)}
+        onAdd={addPaymentMethod}
+        onMove={(index, offset) => moveProfileEntry('payment_methods', index, offset)}
+        onRemove={(index) => removeProfileEntry('payment_methods', index)}
+        onUploadQr={uploadPaymentQr}
+        onRemoveQr={(index) => updateProfileEntry('payment_methods', index, 'qr_image', '')}
+      />
+    </section>
+    <section className="panel editor-panel">
+      <div className="editor-section-heading"><span className="editor-section-icon">10</span><div><h2>Gaming</h2><p>Show optional gaming accounts and copyable player IDs on your profile.</p></div></div>
+      <GamingAccountsEditor
+        accounts={card.gaming_accounts}
+        onUpdate={(index, key, value) => updateProfileEntry('gaming_accounts', index, key, value)}
+        onAdd={addGamingAccount}
+        onMove={(index, offset) => moveProfileEntry('gaming_accounts', index, offset)}
+        onRemove={(index) => removeProfileEntry('gaming_accounts', index)}
+      />
+    </section>
+  </>
   if (loading) return <div className="empty-small"><span className="spinner" />Loading profile…</div>
   return <><PageTitle title={customerMode ? 'Edit your card' : editing ? 'Edit digital card' : 'Create a digital card'} subtitle={customerMode ? 'Personalize your profile while keeping your NFC link permanent.' : 'Add profile details, contact links, and a personal touch.'} action={<Link className="button button-outline" to={customerMode ? '/my-card' : '/admin/cards'}>{customerMode ? 'Back to my cards' : 'Cancel'}</Link>} />
     {error && <div className="form-error" role="alert">{error}</div>}{draftNotice && <div className="form-warning" role="status">{draftNotice}</div>}{success && <div className="form-success" role="status">{success} {card.status === 'published' && <Link target="_blank" rel="noreferrer" to={publicCardPath(card.slug)}>View profile <Icon name="external" size={13} /></Link>}</div>}
     <form id="card-editor-form" className="editor-grid" noValidate onSubmit={(event) => save(event, false)}>
       <fieldset className="editor-fieldset" disabled={busy}>
-      <div className="editor-main">
-        <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">01</span><div><h2>Profile and About</h2><p>Introduce the person behind this profile and add its business location.</p></div></div>
-          <div className="field-grid">
-            <label className="field-full">Full name <small className="optional-label">(Optional)</small><input value={card.full_name} onChange={(event) => update('full_name', event.target.value)} maxLength="120" placeholder="e.g. Alex Santos" /></label>
-            <label>Professional title <small className="optional-label">(Optional)</small><input value={card.job_title} onChange={(event) => update('job_title', event.target.value)} maxLength="120" placeholder="e.g. Creative Director" /></label>
-            <label>Company or organization <small className="optional-label">(Optional)</small><input value={card.company} onChange={(event) => update('company', event.target.value)} maxLength="120" placeholder="e.g. Northstar Studio" /></label>
-            <label className="field-full">About / description <small className="optional-label">(Optional)</small><textarea rows="4" maxLength="600" value={card.bio} onChange={(event) => update('bio', event.target.value)} placeholder="A few words about what you do and what matters to you." /></label>
-            <label className="field-full">Business location <small className="optional-label">(Optional)</small><input value={card.address} onChange={(event) => update('address', event.target.value)} placeholder="Street, city, country" /></label>
-            <label className="field-full">Google Maps link <small className="optional-label">(Optional)</small><input type="url" value={card.map_url} onChange={(event) => update('map_url', event.target.value)} placeholder="https://maps.google.com/..." /></label>
-          </div>
-          <div className="upload-grid">{imageFields.map(([field, label]) => <div className="upload-field" key={field}><span>{label}</span><label className={`upload-box${card[field] ? ' has-image' : ''}`}>{card[field] ? <MediaImage path={card[field]} alt={`${label} preview`} /> : <><b><Icon name="plus" size={17} /></b><small>Upload and crop</small></>}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => uploadImage(event, field)} /></label>{card[field] && <div className="image-actions"><button type="button" className="text-action" disabled={busy} onClick={() => recropImage(field)}>Recrop</button><button type="button" className="text-action danger-action upload-remove" disabled={busy} onClick={() => removeImage(field)}>Remove image</button></div>}</div>)}</div>
-        </section>
-        <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">02</span><div><h2>Contact information</h2><p>Only the contact actions with details will appear on the public profile.</p></div></div>
-          <div className="field-grid">
-            <label>Phone number <small className="optional-label">(Optional)</small><input type="tel" value={card.phone} onChange={(event) => update('phone', event.target.value)} placeholder="+1 555 000 0000" /></label>
-            <label>Email address <small className="optional-label">(Optional)</small><input type="email" value={card.email} onChange={(event) => update('email', event.target.value)} placeholder="hello@example.com" /></label>
-            <label>WhatsApp number <small className="optional-label">(Optional)</small><input type="tel" value={card.whatsapp} onChange={(event) => update('whatsapp', event.target.value)} placeholder="Include country code" /></label>
-            <label>Website <small className="optional-label">(Optional)</small><input type="url" value={card.website} onChange={(event) => update('website', event.target.value)} placeholder="https://example.com" /></label>
-            <label className="field-full">Booking or appointment URL <small className="optional-label">(Optional)</small><input type="url" value={card.booking_url} onChange={(event) => update('booking_url', event.target.value)} placeholder="https://..." /></label>
-          </div>
-        </section>
-        <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">03</span><div><h2>Social profiles</h2><p>Add usernames or paste a profile URL. SynTap creates the public link for supported platforms.</p></div><button type="button" className="button button-outline button-small" disabled={!canAddSocial} onClick={addSocial}><Icon name="plus" size={15} /> Add platform</button></div>
-          {card.social_links.length === 0 ? <p className="form-hint">No social profiles added yet.</p> : card.social_links.map((social, index) => {
-            const platformName = socialPlatformName(social.platform)
-            const platform = socialPlatformConfig(platformName)
-            return <div className="social-row" key={`${index}-${social.platform}`}>
-              <span className="social-platform-logo" aria-hidden="true"><SocialBrandIcon platform={platformName} size={20} /></span>
-              <select value={platformName} onChange={(event) => updateSocial(index, 'platform', event.target.value)} aria-label="Social platform">
-                {!platform && <option value={platformName}>{platformName}</option>}
-                {['Popular networks', 'Professional networks', 'Messaging and communities', 'Music, video, and content', 'Other platforms'].map((category) => <optgroup label={category} key={category}>
-                  {SOCIAL_PLATFORMS.filter((item) => item.category === category).map((item) => <option key={item.name} value={item.name} disabled={card.social_links.some((link, linkIndex) => linkIndex !== index && socialPlatformName(link.platform) === item.name)}>{item.name}</option>)}
-                </optgroup>)}
-              </select>
-              <div className="social-input-field">
-                <input type="text" value={socialInputValue(platformName, social.url)} onChange={(event) => updateSocial(index, 'url', event.target.value)} maxLength="300" placeholder={platform?.example || `${platformName} username or profile URL`} aria-label={`${platformName} username or profile URL`} autoCapitalize="none" autoCorrect="off" spellCheck="false" />
-                <small>{platform?.hint || 'Enter a username or profile URL. You can include an @ prefix.'}</small>
-              </div>
-              <input value={social.label || ''} onChange={(event) => updateSocial(index, 'label', event.target.value)} maxLength="60" placeholder="Button label (optional)" aria-label="Social button label (optional)" />
-              <button type="button" className="remove-link" aria-label={`Remove ${platformName} profile`} onClick={() => setCard((current) => ({ ...current, social_links: current.social_links.filter((_, linkIndex) => linkIndex !== index) }))}><Icon name="close" size={14} /></button>
-            </div>
-          })}
-        </section>
-        <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">04</span><div><h2>Showcase <small className="optional-label">(Optional)</small></h2><p>Add up to six photos to highlight your work or business.</p></div></div>
-          <p className="form-hint">{card.showcase_items.length} of 6 photos</p>
-          {card.showcase_items.length > 0 && <div className="showcase-editor-grid">{card.showcase_items.map((item, index) => <div className="showcase-editor-item" key={`${item.image}-${index}`}><MediaImage path={item.image} alt={`Showcase photo ${index + 1}`} /><div className="showcase-editor-controls"><strong>Photo {index + 1}</strong><button type="button" className="text-action" disabled={busy || index === 0} onClick={() => moveShowcaseItem(index, -1)} aria-label={`Move photo ${index + 1} left`}><Icon name="leftArrow" size={14} /></button><button type="button" className="text-action" disabled={busy || index === card.showcase_items.length - 1} onClick={() => moveShowcaseItem(index, 1)} aria-label={`Move photo ${index + 1} right`}><Icon name="arrow" size={14} /></button><label className="text-action showcase-replace">Replace<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={busy} onChange={(event) => uploadShowcaseImage(event, index)} /></label><button type="button" className="text-action danger-action" disabled={busy} onClick={() => { if (!window.confirm('Remove this showcase photo and its title and description?')) return; removeShowcaseItem(index) }}>Remove</button></div><div className="showcase-photo-fields"><label>Title <small className="optional-label">(Optional)</small><input value={item.title} onChange={(event) => updateShowcaseItem(index, 'title', event.target.value)} maxLength="100" placeholder="Photo title" /></label><label>Description <small className="optional-label">(Optional)</small><textarea rows="3" value={item.description} onChange={(event) => updateShowcaseItem(index, 'description', event.target.value)} maxLength="300" placeholder="A short description" /></label></div></div>)}</div>}
-          {card.showcase_items.length < 6 && <label className="button button-outline button-small showcase-add"><Icon name="plus" size={15} /> Add photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={busy} onChange={(event) => uploadShowcaseImage(event)} /></label>}
-          <p className="form-hint">JPEG, PNG, WebP, or GIF; maximum 5 MB per photo. Reordering is saved with the card.</p>
-        </section>
-        <section className="panel editor-panel"><div className="editor-section-heading"><span className="editor-section-icon">05</span><div><h2>{customerMode ? 'Permanent card URL' : 'Public URL'}</h2><p>{customerMode ? 'This permanent link is programmed into your NFC card and will not change.' : 'This short link is used by the profile, QR code, and NFC card.'}</p></div></div>
-          {customerMode ? <p className="form-hint">Your permanent URL is <strong>{publicCardUrl(card.slug)}</strong>. Changing your display name will not change this link.</p> : <><label>Profile URL slug<div className="slug-input"><span>/</span><input value={card.slug} onChange={(event) => { setSlugTouched(true); update('slug', fieldSlug(event.target.value)) }} placeholder="alex-santos" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required /></div></label><button type="button" className="button button-outline button-small slug-suggest" onClick={useShortSlug}><Icon name="link" size={15} /> Use short link</button><div className="public-url-preview"><span>PUBLIC URL PREVIEW</span><strong>{publicUrl}</strong></div><p className="form-hint slug-warning">Changing a published profile’s slug changes its URL. Previously shared links and printed QR codes using the old URL will no longer open this profile.</p></>}
-        </section>
-      </div>
+      <div className="editor-main">{profileEditorSections}</div>
       <aside className="editor-side">
-        <section className="panel editor-panel appearance-editor">
-          <div className="editor-section-heading"><span className="editor-section-icon">06</span><div><h2>Button Style</h2><p>Choose how your contact actions look and arrange.</p></div></div>
-          <label>Button appearance<select value={normalizedButtonStyle(card.theme_settings.button_appearance)} onChange={(event) => updateTheme('button_appearance', event.target.value)}><option value="soft">Soft</option><option value="outline">Outline</option><option value="gradient">Solid Gradient</option>{card.theme_settings.button_appearance === 'glass' && <option value="glass" disabled>Previously saved style</option>}</select></label>
-          <label>Button shape<select value={card.theme_settings.button_shape === 'pill' ? 'pill' : 'rounded'} onChange={(event) => updateTheme('button_shape', event.target.value)}><option value="rounded">Rounded</option><option value="pill">Pill</option></select></label>
-          <div className="button-layout-setting"><span>Button layout</span><div className="button-layout-options" role="radiogroup" aria-label="Button layout">
-            {['default', 'two-column'].map((layout) => <button key={layout} type="button" className={`button-layout-option${(card.theme_settings.button_layout || 'default') === layout ? ' selected' : ''}`} role="radio" aria-checked={(card.theme_settings.button_layout || 'default') === layout} onClick={() => updateTheme('button_layout', layout)}>
-              <span className={`button-layout-preview preview-layout-${layout}`}><i /><i /><i /></span><strong>{layout === 'default' ? 'Default' : 'Two-Column'}</strong>
-            </button>)}
-          </div></div>
-        </section>
-        <section className="panel editor-panel appearance-editor">
-          <div className="editor-section-heading"><span className="editor-section-icon">07</span><div><h2>Profile Layout</h2><p>Choose a visual theme, profile layout, and sections to show.</p></div></div>
-          <label>Theme<select value={editorTheme} onChange={(event) => updateTheme('theme', event.target.value)}><option value="light">Light</option><option value="dark">Dark</option><option value="liquid-glass">Liquid Glass</option></select></label>
-          <label>Profile layout<select value={card.theme_settings.profile_layout === 'standard' ? 'standard' : 'large-profile'} onChange={(event) => updateTheme('profile_layout', event.target.value)}><option value="standard">Standard</option><option value="large-profile">Large Profile</option></select></label>
-          {Object.entries({ about: 'About', contact: 'Contact details', social: 'Social profiles', location: 'Business location', booking: 'Booking', showcase: 'Showcase' }).map(([key, label]) => <label className="toggle-row" key={key}><span>{label}</span><input type="checkbox" checked={Boolean(card.section_settings[key])} onChange={(event) => updateSection(key, event.target.checked)} /></label>)}
-        </section>
-        <section className="panel editor-panel appearance-editor">
-          <div className="editor-section-heading"><span className="editor-section-icon">08</span><div><h2>Accent Color</h2><p>Pick a warm accent; text contrast adjusts for readability.</p></div></div>
-          <label className="accent-color-control">Accent color<input type="color" value={card.theme_settings.primary} onChange={(event) => updateTheme('primary', event.target.value)} /></label>
-        </section>
-        <section className="panel editor-panel appearance-editor">
-          <div className="editor-section-heading"><span className="editor-section-icon">09</span><div><h2>Social Button Colors</h2><p>Choose whether social buttons use your profile accent or platform branding.</p></div></div>
-          <div className="social-color-mode-options" role="radiogroup" aria-label="Social media button color mode">
-            <label className={card.theme_settings.social_color_mode === 'accent' ? 'selected' : ''}>
-              <input type="radio" name="social-color-mode" value="accent" checked={card.theme_settings.social_color_mode === 'accent'} onChange={() => updateTheme('social_color_mode', 'accent')} />
-              <span><strong>Profile accent color</strong><small>Use one accent across all social buttons.</small></span>
-            </label>
-            <label className={card.theme_settings.social_color_mode === 'brand' ? 'selected' : ''}>
-              <input type="radio" name="social-color-mode" value="brand" checked={card.theme_settings.social_color_mode === 'brand'} onChange={() => updateTheme('social_color_mode', 'brand')} />
-              <span><strong>Official brand colors</strong><small>Use each platform’s official colors.</small></span>
-            </label>
-          </div>
-        </section>
         <section className="panel live-preview-panel">
           <div className="editor-section-heading"><span className="editor-section-icon"><Icon name="external" size={14} /></span><div><h2>Live preview</h2><p>Matches the public card and updates as you edit.</p></div></div>
           <div className="editor-live-preview"><PublicCardRender card={card} preview /></div>
@@ -2360,6 +2795,8 @@ function ShowcaseGallery({ items, mediaUrls = {}, preview = false }) {
 
 function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = () => {} }) {
   const [loadedCoverPath, setLoadedCoverPath] = useState('')
+  const [qrPath, setQrPath] = useState('')
+  const closeQr = useCallback(() => setQrPath(''), [])
   const sections = { ...DEFAULT_SECTIONS, ...card.section_settings }
   const theme = normalizedCardThemeSettings(card.theme_settings || {})
   const themeName = normalizedTheme(theme.theme)
@@ -2385,6 +2822,8 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
     })
     .filter((item) => item.href)
   const showcaseItems = normalizeShowcaseItems(card.showcase_items, card.showcase_images)
+  const paymentMethods = normalizePaymentMethods(card.payment_methods).filter(hasPaymentDetails)
+  const gamingAccounts = normalizeGamingAccounts(card.gaming_accounts).filter(hasGamingDetails)
   const buttonStyle = normalizedButtonStyle(theme.button_appearance)
   const buttonShape = theme.button_shape === 'pill' ? 'pill' : 'rounded'
   const largeProfile = theme.profile_layout === 'large-profile'
@@ -2438,7 +2877,8 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
     return <a key={`${social.platform}-${index}`} className={`public-action public-social-action${socialGradient ? ' public-social-instagram' : ''}`} style={{ '--social-color': socialColor, '--social-foreground': readableTextColor(socialColor), ...(socialGradient ? { '--social-gradient': socialGradient } : {}) }} href={social.href} aria-label={`Open ${social.platform} profile`} tabIndex={preview ? -1 : undefined} target="_blank" rel="noopener noreferrer"><span className="public-action-icon public-social-icon"><SocialBrandIcon platform={social.platform} size={19} /></span><span className="public-action-copy"><strong>{social.label?.trim() || social.platform}</strong><small>Open {social.platform} profile</small></span><Icon name="arrow" size={16} /></a>
   })
 
-  return <div className={`public-card-page public-theme-${themeName}${themeName === 'dark' ? ' public-dark' : ''}${preview ? ' public-card-preview-mode' : ''}`} style={style}>
+  return <>
+    <div className={`public-card-page public-theme-${themeName}${themeName === 'dark' ? ' public-dark' : ''}${preview ? ' public-card-preview-mode' : ''}`} style={style}>
     <div className={`public-card-wrap${largeProfile ? ' public-card-wrap-large' : ''}`}><article className={`public-profile public-button-${buttonStyle} public-button-shape-${buttonShape}${theme.button_layout === 'two-column' ? ' public-layout-two-column' : ''}${largeProfile ? ' public-profile-large' : ''}${hasCover ? ' has-cover' : ' no-cover'}${theme.alignment === 'left' ? ' align-left' : ''}`}>
       {showCover && <PublicCover key={card.cover_image} path={card.cover_image} alt={`${fullName || 'Profile'} cover`} signedUrl={mediaUrls[card.cover_image]} onLoad={() => setLoadedCoverPath(card.cover_image)} onError={() => setLoadedCoverPath('')} />}
       <div className="public-profile-body">{largeProfile ? <>
@@ -2475,9 +2915,12 @@ function PublicCardRender({ card, mediaUrls = {}, preview = false, onNotice = ()
         </section>}
         {sections.about && bio && <p className="public-bio">{bio}</p>}
         {sections.showcase && showcaseItems.length > 0 && <ShowcaseGallery items={showcaseItems} mediaUrls={mediaUrls} preview={preview} />}
+        <ProfileAccountsSection title="Payments" kind="payment" entries={paymentMethods} preview={preview} onNotice={onNotice} onOpenQr={setQrPath} />
+        <ProfileAccountsSection title="Gaming" kind="gaming" entries={gamingAccounts} preview={preview} onNotice={onNotice} onOpenQr={setQrPath} />
       </div>
-    </article></div>
-  </div>
+    </article></div></div>
+    <PaymentQrLightbox path={qrPath} signedUrl={mediaUrls[qrPath]} onClose={closeQr} />
+  </>
 }
 
 function PublicCardPage() {
@@ -2542,6 +2985,7 @@ function PublicCardPage() {
           data.profile_image,
           ...(theme.profile_layout === 'large-profile' ? [] : [data.cover_image]),
           ...showcaseImagePaths(showcaseItems),
+          ...normalizePaymentMethods(data.payment_methods).map((method) => method.qr_image),
         ].filter((path) => typeof path === 'string' && path.trim() && !safeWebUrl(path)))]
         if (mediaPaths.length) {
           requireSupabase().storage.from('card-media').createSignedUrls(mediaPaths, 3600).then(({ data: signedUrls, error: signedUrlError }) => {
