@@ -1774,10 +1774,7 @@ body, body *:not(.bi) { font-family: 'DM Sans', Arial, sans-serif !important; }
 .profile-account-list { display: grid; gap: 7px; min-width: 0; }
 .profile-account-item {
   min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--surface-border, #e8e7e1);
-  border-radius: 10px;
-  background: var(--surface, rgba(255,255,255,.72));
+  overflow: visible;
   color: var(--text-primary, #222);
 }
 .profile-account-item > summary {
@@ -1787,8 +1784,13 @@ body, body *:not(.bi) { font-family: 'DM Sans', Arial, sans-serif !important; }
   align-items: center;
   gap: 10px;
   padding: 7px 10px;
+  border: 1px solid var(--button-border, var(--surface-border, #e8e7e1));
+  border-radius: 12px;
+  background: var(--button-secondary, var(--surface, #fff));
+  color: var(--text-primary, #222);
   cursor: pointer;
   list-style: none;
+  transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, filter .18s ease;
 }
 .profile-account-item > summary::-webkit-details-marker { display: none; }
 .profile-account-item > summary::marker { content: ''; }
@@ -1796,7 +1798,50 @@ body, body *:not(.bi) { font-family: 'DM Sans', Arial, sans-serif !important; }
 .profile-account-item .profile-brand-mark { width: 30px; height: 30px; }
 .profile-account-chevron { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border-radius: 50%; color: var(--text-secondary, #777); transition: transform .18s ease; }
 .profile-account-item[open] .profile-account-chevron { transform: rotate(180deg); }
-.profile-account-details { display: grid; gap: 10px; padding: 0 12px 12px 50px; }
+.profile-account-item[open] > summary { border-bottom-right-radius: 0; border-bottom-left-radius: 0; }
+.profile-account-details {
+  display: grid;
+  gap: 10px;
+  padding: 12px 12px 12px 50px;
+  border: 1px solid var(--surface-border, #e8e7e1);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  background: var(--surface, #fff);
+}
+.public-profile.public-button-shape-pill .profile-account-item > summary { border-radius: 999px; }
+.public-profile.public-button-shape-pill .profile-account-item[open] > summary { border-radius: 999px 999px 0 0; }
+.public-profile.public-button-shape-pill .profile-account-item[open] .profile-account-details { border-radius: 0 0 24px 24px; }
+.public-profile.public-button-soft .profile-account-item > summary {
+  border-color: var(--button-border);
+  background: var(--button-secondary);
+  color: var(--text-primary);
+}
+.public-profile.public-button-soft .profile-account-item > summary:hover { background: var(--button-hover); }
+.public-profile.public-button-outline .profile-account-item > summary {
+  border-color: var(--button-border);
+  background: transparent;
+  color: var(--text-primary);
+}
+.public-profile.public-button-outline .profile-account-item > summary:hover { background: var(--button-secondary); }
+.public-profile.public-button-glass .profile-account-item > summary {
+  border-color: var(--control-border);
+  background: var(--control-background);
+  color: var(--text-primary);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.public-profile.public-button-glass .profile-account-item > summary:hover { background: var(--button-hover); }
+.public-profile.public-button-gradient .profile-account-item > summary {
+  border-color: color-mix(in srgb, var(--card-accent) 84%, #111827);
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--card-accent) 88%, #111827),
+    color-mix(in srgb, var(--card-accent) 78%, #fff));
+  color: var(--accent-foreground, #fff);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--card-accent) 20%, transparent);
+}
+.public-profile.public-button-gradient .profile-account-item > summary > strong,
+.public-profile.public-button-gradient .profile-account-item > summary .profile-account-chevron { color: var(--accent-foreground, #fff); }
+.public-profile.public-button-gradient .profile-account-item > summary:hover { filter: brightness(1.06); }
 .profile-account-details > p,
 .profile-account-identifier { display: grid; gap: 4px; min-width: 0; margin: 0; }
 .profile-account-details > p > span,
