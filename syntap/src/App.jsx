@@ -764,7 +764,9 @@ function CardActivationPage() {
       }
     } catch (activationError) {
       const message = activationError?.message || 'Activation could not be completed.'
-      if (/already registered|already exists|user already registered/i.test(message)) {
+      if (/email rate limit exceeded|over_email_send_rate_limit/i.test(message)) {
+        setError('Supabase tried to send an authentication email but hit its email rate limit. For password-only activation, disable “Confirm email” in the hosted Supabase project under Authentication → Providers → Email. Do not keep retrying. After changing the setting, choose “I already have an account” if signup created your account; otherwise try “New account” again.')
+      } else if (/already registered|already exists|user already registered/i.test(message)) {
         setError('An account with this email already exists. Choose “I already have an account” to sign in and claim your card.')
       } else if (/invalid email|email address is invalid/i.test(message)) {
         setError('Enter a valid email address.')
