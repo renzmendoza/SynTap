@@ -505,7 +505,9 @@ function CardActivationPage() {
   }, [navigate, slug])
 
   useEffect(() => {
-    if (session && card?.inventory_status === 'active' && card.owner_account_id) navigate('/my-card', { replace: true })
+    if (session && card?.inventory_status === 'active' && card.owner_account_id) {
+      navigate(`/my-card/${encodeURIComponent(card.slug)}/edit`, { replace: true })
+    }
   }, [session, card, navigate])
 
   async function handleSubmit(event) {
@@ -514,7 +516,11 @@ function CardActivationPage() {
     setSuccess('')
     setBusy(true)
     try {
-      if (!activationCode.trim()) throw new Error('Enter the activation code printed with your card.')
+      const normalizedActivationCode = activationCode.toUpperCase().replace(/[^A-Z0-9]/g, '')
+      if (!normalizedActivationCode) throw new Error('Enter the activation code printed with your card.')
+      if (!/^[A-Z0-9]{8}$/.test(normalizedActivationCode)) {
+        throw new Error('Enter the complete eight-character activation code.')
+      }
       const client = requireSupabase()
       setRememberSession(true)
       let authSession = session
@@ -549,7 +555,7 @@ function CardActivationPage() {
 
       const { data: claimData, error: claimError } = await client.rpc('claim_self_service_card', {
         profile_slug: slug,
-        activation_code: activationCode.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+        activation_code: normalizedActivationCode,
       })
       if (claimError) throw claimError
       const claimResult = claimData?.[0]
@@ -597,7 +603,22 @@ function CardActivationPage() {
         <label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /></label>
         <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required /></label>
         {mode === 'signup' && <label>Confirm password<input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" required /></label>}
-        <label>Card activation code<input value={formatActivationCode(activationCode)} onChange={(event) => setActivationCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))} autoComplete="one-time-code" placeholder="ABCD-7K9M" maxLength="9" required /></label>
+        <label>Card activation code<input
+          type="text"
+          inputMode="text"
+          value={formatActivationCode(activationCode)}
+          onChange={(event) => setActivationCode(
+            event.target.value
+              .toUpperCase()
+              .replace(/[^A-Z0-9-]/g, '')
+              .replace(/-/g, '')
+              .slice(0, 8),
+          )}
+          autoComplete="one-time-code"
+          placeholder="ABCD-7K9M"
+          maxLength="9"
+          required
+        /></label>
         <button className="button button-yellow auth-submit" type="submit" disabled={busy}>{busy ? 'Activating…' : 'Activate My Card'} <Icon name="arrow" size={17} /></button>
       </form>
     </div></main>
