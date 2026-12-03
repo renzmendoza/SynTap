@@ -659,7 +659,7 @@ function CustomerRegistrationPage() {
 function CardActivationPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
-  const { session } = useAuth()
+  const { session, isAdmin, loading: authLoading } = useAuth()
   const [card, setCard] = useState(null)
   const [mode, setMode] = useState('signup')
   const [fullName, setFullName] = useState('')
@@ -683,10 +683,10 @@ function CardActivationPage() {
   }, [navigate, slug])
 
   useEffect(() => {
-    if (session && card?.inventory_status === 'active' && card.owner_account_id) {
+    if (!authLoading && session && !isAdmin && card?.inventory_status === 'active' && card.is_owner) {
       navigate(`/my-card/${encodeURIComponent(card.slug)}/edit`, { replace: true })
     }
-  }, [session, card, navigate])
+  }, [authLoading, session, isAdmin, card, navigate])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -694,11 +694,13 @@ function CardActivationPage() {
     setSuccess('')
     setBusy(true)
     try {
-      const normalizedActivationCode = activationCode.toUpperCase().replace(/[^A-Z0-9]/g, '')
+      const normalizedActivationCode = normalizeActivationCode(activationCode)
       if (!normalizedActivationCode) throw new Error('Enter the activation code printed with your card.')
-      if (!/^[A-Z0-9]{8}$/.test(normalizedActivationCode)) {
-        throw new Error('Enter the complete eight-character activation code.')
+      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(normalizedActivationCode)) {
+        throw new Error('Enter the complete eight-character activation code using the letters and numbers shown on your card.')
       }
+      if (authLoading) throw new Error('Please wait while SynTap checks your account permissions.')
+      if (session && isAdmin) throw new Error('Sign out of the administrator account before activating a customer card.')
       const client = requireSupabase()
       setRememberSession(true)
       let authSession = session
@@ -718,7 +720,7 @@ function CardActivationPage() {
             if (data.user?.identities?.length === 0) {
               throw new Error('An account with this email already exists. Choose “I already have an account” to sign in and claim your card.')
             }
-            throw new Error('Your account was created, but SynTap did not receive an authenticated session. Disable email confirmations in Supabase Auth settings, then sign in here to finish activating your card.')
+            throw new Error('Your account was created, but Supabase did not return a session. Email confirmation must be disabled in the Supabase Auth project settings; after changing it, choose “I already have an account” to finish activation without registering again.')
           }
           authSession = data.session
         } else {
@@ -733,15 +735,19 @@ function CardActivationPage() {
 
       const { data: claimData, error: claimError } = await client.rpc('claim_self_service_card', {
         profile_slug: slug,
-        activation_code: normalizedActivationCode,
+        activation_code: formatActivationCode(normalizedActivationCode),
       })
       if (claimError) throw claimError
       const claimResult = claimData?.[0]
       if (claimResult?.error_code) {
         const messages = {
           card_not_found: 'This card could not be found.',
-          card_unavailable: 'This card is already claimed or no longer available for activation.',
-          code_invalid: 'The activation code is invalid, expired, or already used.',
+          card_unavailable: 'This card is suspended or no longer available for activation.',
+          card_already_claimed: 'This card has already been claimed.',
+          code_invalid: 'The activation code is invalid.',
+          code_expired: 'This activation code has expired.',
+          code_already_used: 'This activation code has already been used.',
+          code_revoked: 'This activation code has been replaced and is no longer valid.',
           rate_limited: 'Too many incorrect attempts. Please wait 15 minutes before trying again.',
         }
         throw new Error(messages[claimResult.error_code] || 'Card activation failed.')
@@ -758,9 +764,7 @@ function CardActivationPage() {
       }
     } catch (activationError) {
       const message = activationError?.message || 'Activation could not be completed.'
-      if (/invalid|expired|used|cannot be claimed/i.test(message)) {
-        setError('The activation code is invalid, expired, or already used.')
-      } else if (/already registered|already exists|user already registered/i.test(message)) {
+      if (/already registered|already exists|user already registered/i.test(message)) {
         setError('An account with this email already exists. Choose “I already have an account” to sign in and claim your card.')
       } else if (/invalid email|email address is invalid/i.test(message)) {
         setError('Enter a valid email address.')
@@ -779,7 +783,7 @@ function CardActivationPage() {
     return <div className="auth-page"><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CARD STATUS</span><h1>{card.inventory_status === 'suspended' ? 'This card is temporarily unavailable.' : 'This card is no longer available.'}</h1><p className="auth-subtitle">Please contact SynTap support for help with this card.</p></div></main></div>
   }
   if (!['unclaimed', 'pending_activation'].includes(card.inventory_status)) {
-    return <div className="auth-page"><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CARD STATUS</span><h1>This card is already activated.</h1><Link className="button button-yellow" to={publicCardPath(slug)}>View digital card</Link></div></main></div>
+    return <div className="auth-page"><main className="auth-main"><div className="auth-form-wrap"><span className="section-kicker">CARD STATUS</span><h1>This card has already been claimed.</h1><p className="auth-subtitle">If this is your card, sign in to your customer account to manage it.</p><Link className="button button-yellow" to={card.is_owner ? `/my-card/${encodeURIComponent(card.slug)}/edit` : '/login'}>{card.is_owner ? 'Edit my card' : 'Customer sign in'} <Icon name="arrow" size={16} /></Link></div></main></div>
   }
 
   return <div className="auth-page">
@@ -811,7 +815,7 @@ function CardActivationPage() {
           maxLength="9"
           required
         /></label>
-        <button className="button button-yellow auth-submit" type="submit" disabled={busy || Boolean(success)}>{success ? 'Opening your card…' : busy ? 'Activating…' : 'Activate My Card'} <Icon name="arrow" size={17} /></button>
+        <button className="button button-yellow auth-submit" type="submit" disabled={busy || authLoading || Boolean(success)}>{success ? 'Opening your card…' : busy ? 'Activating…' : 'Activate My Card'} <Icon name="arrow" size={17} /></button>
       </form>
     </div></main>
   </div>
@@ -1167,8 +1171,12 @@ function generateActivationCode() {
 }
 
 function formatActivationCode(code) {
-  const normalized = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
+  const normalized = normalizeActivationCode(code).replace(/[^A-Z0-9]/g, '').slice(0, 8)
   return normalized.length > 4 ? `${normalized.slice(0, 4)}-${normalized.slice(4)}` : normalized
+}
+
+function normalizeActivationCode(code) {
+  return String(code || '').trim().toUpperCase().replace(/-/g, '')
 }
 
 function CardsPage() {
